@@ -1,0 +1,17 @@
+.rbadge{display:inline-grid;place-items:center;border-radius:50%;background:var(--tone);color:#172019;font:800 .82rem/1 system-ui;width:1.45rem;height:1.45rem;vertical-align:middle;font-style:normal}
+.rpanel svg[data-graph]{width:100%;height:76px;display:block;cursor:crosshair;overflow:hidden;border-radius:6px;margin:12px 0}
+.rpanel table{border-collapse:collapse;width:100%;table-layout:fixed;font-size:.9rem}
+.rpanel th,.rpanel td{padding:.37rem .25rem;border-bottom:1px solid #ffffff16;text-align:center;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.rpanel tr th:first-child{text-align:left;width:48%}
+.rpanel th .rbadge{margin-right:5px}
+.rpanel details{padding:12px 0;margin-top:5px}
+.rpanel summary{cursor:pointer;font-weight:650}
+.rwhy{padding:.7rem .85rem;border-left:3px solid #b3c792;background:#ffffff0a;white-space:pre-line}
+.move .rbadge{margin-left:.3em}
+.board .sq[data-grade]:not(.selected):not(.marked):not(.check){background:color-mix(in srgb,var(--tone) 68%,#ece6da)}
+.board .sq.dark[data-grade]:not(.selected):not(.marked):not(.check){background:color-mix(in srgb,var(--tone) 74%,#39382d)}
+
+.board .sq>.rbadge{position:absolute;z-index:2;top:2%;right:2%;width:34%;height:auto;aspect-ratio:1;pointer-events:none;color:white;text-shadow:0 1px 2px #0008;font-size:clamp(11px,1.35vw,23px);box-shadow:0 1px 4px #0006}
+.move .rbadge{margin-left:.3em}
+
+.coach-actions{margin:12px 0;flex-wrap:wrap}.rpanel .between strong{display:flex;align-items:center;gap:8px}.rpanel details small{color:var(--dim)}

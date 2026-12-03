@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Практика репертуара · Chess Academy AI</title>
+<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/explorer.css"><link rel="stylesheet" href="/repertoire.css"></head>
+<body><main class="explore"><header><a href="/">♞ &nbsp; Chess Academy AI</a><a href="/">Вернуться в студию</a></header>
+<h1>Практика репертуара</h1>
+<div class="explore-grid"><div>
+<div class="boardwrap"><div class="eval unknown" data-live-bar><i></i></div><div id="board" class="explore-board" aria-label="Учебная позиция"></div></div><div class="live-caption"><strong>Оценка позиции</strong><span data-live-label></span></div>
+<div class="actions"><strong id="turn"></strong><button id="hint">Подсказка</button></div>
+<p id="history" aria-label="Сыгранные ходы"></p></div>
+<section class="workout-panel"><h2 id="title">Дебютный тренажёр</h2>
+<div class="filters"><label>Дебют<select id="lesson"></select></label>
+<label>Ответы соперника<select id="mode"><option value="adaptive">Адаптивные</option><option value="main">Основная линия</option><option value="branches">Ответвления урока</option><option value="surprise">Самостоятельная игра</option></select></label></div>
+<div class="actions"><button id="new" class="primary">Начать заново</button><button id="retry">Повторить позицию</button></div>
+<hr><strong id="count"></strong><progress id="progress" max="6" value="0"></progress>
+<p id="prompt"></p><p id="feedback" role="status"></p>
+<p class="tutor-grade" id="move-grade" aria-live="polite"></p><details><summary>Как проверяются ответы</summary><p>Варианты урока принимаются сразу. Для другого легального хода Stockfish сравнивает его с лучшим продолжением из той же позиции. Допуск — 3 процентных пункта модельных шансов при одинаковой достигнутой глубине; потеря найденного форсированного мата требует повторной попытки. Ответы вне линии проверяются на глубине 12. Сохранённые трудные позиции возвращаются для повторения.</p></details>
+</section></div></main><script type="module" src="/repertoire.js"></script></body></html>

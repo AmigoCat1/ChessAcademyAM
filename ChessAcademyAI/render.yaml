@@ -1,0 +1,6 @@
+services:
+  - type: web
+    name: chess-academy-ai
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/engine
