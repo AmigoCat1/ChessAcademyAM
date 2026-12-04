@@ -39,9 +39,13 @@ class Jobs:
         shared = ThreadPoolExecutor(max_workers=1) if PUBLIC else None
         self.pools = {kind: shared or ThreadPoolExecutor(max_workers=1, thread_name_prefix=kind) for kind in ("analysis", "review", "coach")}
 
-    def snapshot(self, job_id):
+    def snapshot(self, job_id, after=None):
         with self.lock:
-            return {k: v for k, v in self.jobs[job_id].items() if k not in {"cancel", "future", "owner"}}
+            job = self.jobs[job_id]
+            data = {k: v for k, v in job.items() if k not in {"cancel", "future", "owner", "rows"}}
+            if after is not None and job["status"] == "running":
+                data["moves"] = job.get("rows", [])[after:]
+            return data
 
     def start(self, payload, owner=None):
         kind = payload.get("kind")
@@ -74,12 +78,23 @@ class Jobs:
                     return
                 update(status="running")
             compute = {"analysis":engine.analyse, "review":engine.review, "coach":engine.coach}[kind]
-            result = compute(payload, cancel, lambda p: update(progress=p))
+            def progress(p):
+                update(progress=p)
+            def publish(row):
+                with self.lock:
+                    if not cancel.is_set():
+                        self.jobs[job_id].setdefault("rows", []).append(row)
+            result = compute(payload, cancel, progress, publish) if kind == "review" else compute(payload, cancel, progress)
             with self.lock:
                 update(status="cancelled" if cancel.is_set() else "done", result=None if cancel.is_set() else result)
         except Exception as exc:
             with self.lock:
                 update(status="cancelled" if cancel.is_set() else "error", error=None if cancel.is_set() else str(exc))
+
+        finally:
+            with self.lock:
+                if job_id in self.jobs:
+                    self.jobs[job_id].pop("rows", None)
 
     def stop(self, job_id):
         with self.lock:
@@ -104,6 +119,7 @@ STATIC = Path(__file__).resolve().parent / "static"
 
 class Handler(SimpleHTTPRequestHandler):
     server_version = "ChessAcademy/0.1"
+    extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".ico": "image/x-icon"}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(STATIC), **kwargs)
@@ -163,7 +179,7 @@ class Handler(SimpleHTTPRequestHandler):
                     with JOBS.lock:
                         if JOBS.jobs[job_id]["owner"] != self.visitor():
                             raise KeyError(job_id)
-                data = JOBS.stop(job_id) if method == "DELETE" else JOBS.snapshot(job_id)
+                data = JOBS.stop(job_id) if method == "DELETE" else JOBS.snapshot(job_id, max(0, int(query["after"][0])) if "after" in query else None)
             elif method == "POST":
                 payload = self.json_payload()
                 routes = {
@@ -211,13 +227,15 @@ class Handler(SimpleHTTPRequestHandler):
         self.dispatch("DELETE")
 
 
-def main():
+def main(on_ready=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8765")))
     args = parser.parse_args()
     with ThreadingHTTPServer(("0.0.0.0" if PUBLIC else "127.0.0.1", args.port), Handler) as server:
         print(f"Chess Academy AI: http://127.0.0.1:{server.server_port}/", flush=True)
         try:
+            if on_ready:
+                on_ready(server.server_port)
             server.serve_forever()
         except KeyboardInterrupt:
             pass

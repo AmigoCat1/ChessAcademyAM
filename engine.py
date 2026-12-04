@@ -351,7 +351,7 @@ def review_move(board, move, settings, cancel=None):
         return _review_move(proc,board,move,cfg,cancel)
 
 
-def review(payload, cancel, progress):
+def review(payload, cancel, progress, on_move=None):
     cfg = Config.parse(payload.get("settings", {}))
     game = load_game(payload)
     board = game.board()
@@ -372,6 +372,12 @@ def review(payload, cancel, progress):
                       for f in move_facts(board, candidate)}
             rows.append({**row, "ply":ply, "bestFen":best_board.fen(), "motifs":sorted(motifs),
                          "clockSeconds":nodes[ply-1].clock()})
+            if on_move:
+                # Move labels use the current and preceding positions. Full-game
+                # weights and accuracy are calculated once, after the final ply.
+                preview = [dict(r) for r in rows[-2:]]
+                attach(preview, game.headers)
+                on_move(preview[-1])
             board.push(move)
             progress({"done":ply,"total":len(moves)})
         summaries = attach(rows,game.headers)

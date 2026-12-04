@@ -1,4 +1,14 @@
-// One UCI session per request. Termination also interrupts single-threaded WASM.
+// Each active search owns its worker. Keep one completed worker warm between moves.
+let idleWorker, idleTimer;
+function releaseWorker(worker){
+  if(idleWorker)idleWorker.terminate();
+  clearTimeout(idleTimer);
+  idleWorker=worker;
+  worker.onmessage=null;
+  worker.onerror=worker.onmessageerror=()=>{if(idleWorker===worker)idleWorker=null; worker.terminate()};
+  idleTimer=setTimeout(()=>{if(idleWorker===worker){idleWorker=null;worker.terminate()}},30000);
+  idleTimer.unref?.();
+}
 const engineUrl = new URL('./stockfish/stockfish-19-lite-single.js', import.meta.url);
 const cache = new Map();
 const maxCached = 96;
@@ -49,13 +59,16 @@ export async function analyzeInWorker(fen, settings = {}, { signal, moves = [] }
   const key = JSON.stringify([fen, moves, search, multiPV, hash]);
   if (cache.has(key)) return structuredClone(cache.get(key));
   return new Promise((resolve, reject) => {
-    const worker = new Worker(engineUrl);
+    const worker = idleWorker || new Worker(engineUrl);
+    idleWorker=null;
+    clearTimeout(idleTimer);
     const depths = new Map();
     let name = 'Stockfish Lite WASM';
     let timer;
     const finish = (error, data) => {
       clearTimeout(timer);
-      worker.terminate();
+      if(error)worker.terminate();
+      else releaseWorker(worker);
       signal?.removeEventListener('abort', stop);
       if (error) reject(error);
       else resolve(data);

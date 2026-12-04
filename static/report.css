@@ -15,3 +15,9 @@
 .move .rbadge{margin-left:.3em}
 
 .coach-actions{margin:12px 0;flex-wrap:wrap}.rpanel .between strong{display:flex;align-items:center;gap:8px}.rpanel details small{color:var(--dim)}
+
+.board .sq:disabled{opacity:1;cursor:default}
+.mate-line{margin:.75rem 0}
+.mate-steps,.mate-controls{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.5rem}
+.mate-line button{min-height:44px;min-width:44px;font-variant-numeric:tabular-nums}
+.mate-steps [aria-current=step]{background:var(--mint);color:#142119;outline:2px solid var(--mint);outline-offset:1px}
