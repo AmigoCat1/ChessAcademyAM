@@ -1015,3 +1015,9 @@ a.choice {
 }
 
 .live-caption{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.4rem;color:var(--dim);font-size:.9rem;padding:.45rem 0}.live-caption span{color:var(--text);font-variant-numeric:tabular-nums}.tutor-grade{white-space:pre-line;line-height:1.55;margin:.65rem 0}.tutor-grade:empty{display:none}.tutor-panel p{margin:.1rem 0 .65rem}.boardwrap>.explore-board{width:100%;min-width:0}
+.board .sq.occupied{touch-action:none;cursor:grab}
+.board .sq.moving-piece{z-index:5;overflow:visible;pointer-events:none}
+.board .sq.moving-piece .piece{pointer-events:none;cursor:grabbing;filter:drop-shadow(0 5px 4px #0006)}
+.coach-model{display:flex;gap:.6rem;align-items:center;margin:.4rem 0;color:var(--dim)}
+.coach-simple{margin:.6rem 0;line-height:1.5}
+.mate-note{display:block;color:#eebd79;font-weight:650}

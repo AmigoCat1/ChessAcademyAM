@@ -1,5 +1,7 @@
 # Проверка выпуска
 
+Актуальные прогоны V2 приведены в BENCHMARKS.md. Python: python -m unittest discover -s tests. JavaScript: node --test tests/*.mjs tests/js/*.mjs. Браузер: python benchmarks/browser_check.py URL ПУТЬ_К_CHROMIUM. Пять посетителей: python benchmarks/isolation.py URL (локальный тестовый сервер в публичном режиме).
+
 Проверка выполнена в Linux с Python 3.12.16 и Node.js 24.22.3. Шахматное ядро устанавливается из wheel в vendor. Для UCI-тестов в чистом окружении используется включённый Stockfish 19 Lite WASM через Node.
 
 | Набор | Результат | Что проверяется |
@@ -22,3 +24,5 @@ node --test tests/test_personal.mjs tests/repertoire.test.mjs tests/js/test-work
 ## Обновление обучения
 
 Проверяются пояснение для дебютного ответвления, оценка фактически сыгранного хода чёрных в его исходной позиции, обратная связь на 4.a3 вместо 4.c3 и защита от запоздавшего результата при смене позиции. Команда для всех тестов JavaScript: node --test tests/test_personal.mjs tests/repertoire.test.mjs tests/live.test.mjs tests/js/test-worker.mjs.
+
+Перед упаковкой V2 прошли 59 тестов Python и 16 тестов JavaScript. В Chromium дополнительно проверены переход к матующему ходу на основной доске и возврат. Исполняемые файлы Windows входят в поставку; запуск на Windows отдельно не проверялся.

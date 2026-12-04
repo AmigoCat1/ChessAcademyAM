@@ -1,9 +1,7 @@
-const labels={Brilliant:'Блестящий ход',Great:'Отличный ход',Best:'Лучший ход',Excellent:'Очень хороший ход',Good:'Хороший ход',Book:'Теоретический ход',Forced:'Вынужденный ход',Inaccuracy:'Неточность',Mistake:'Ошибка',Blunder:'Грубая ошибка',Miss:'Упущенная возможность'};
+const labels={Neutral:'Без замечаний',Brilliant:'Блестящий ход',Great:'Отличный ход',Best:'Лучший ход',Excellent:'Очень хороший ход',Good:'Хороший ход',Book:'Теоретический ход',Forced:'Вынужденный ход',Inaccuracy:'Неточность',Mistake:'Ошибка',Blunder:'Грубая ошибка',Miss:'Упущенная возможность'};
 export function tutorText(row){
   const label=row.comparable?labels[row.category]||row.category:'Предварительная оценка';
-  const reply=row.played.pv.slice(1,5).join(' ');
-  return row.number+(row.color==='w'?'. ':'… ')+row.san+' — '+label+'.\n'+row.explanation+
-    (reply?'\nВозможный ответ и продолжение: '+reply+'.':'');
+  return row.number+(row.color==='w'?'. ':'… ')+row.san+' — '+label+'.\n'+(row.brief || row.explanation);
 }
 
 export function tutor(onText){

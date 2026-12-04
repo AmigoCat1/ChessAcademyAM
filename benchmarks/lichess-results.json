@@ -1,0 +1,122 @@
+{
+  "identical": {
+    "accuracyMetrics": {
+      "n": 8,
+      "mae": 0.2273128340681101,
+      "mse": 0.07283684292848533,
+      "rmse": 0.26988301711757506,
+      "medianAE": 0.13931028076085994,
+      "pearson": 0.9988850674897268,
+      "spearman": 0.9880235200593538
+    },
+    "agreement": 0.9975186104218362,
+    "labels": {
+      "Blunder": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "Inaccuracy": {
+        "precision": 0.9642857142857143,
+        "recall": 1.0,
+        "f1": 0.9818181818181818
+      },
+      "Mistake": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "Neutral": {
+        "precision": 1.0,
+        "recall": 0.9970149253731343,
+        "f1": 0.9985052316890882
+      }
+    },
+    "confusion": {
+      "Blunder": {
+        "Blunder": 27,
+        "Inaccuracy": 0,
+        "Mistake": 0,
+        "Neutral": 0
+      },
+      "Inaccuracy": {
+        "Blunder": 0,
+        "Inaccuracy": 27,
+        "Mistake": 0,
+        "Neutral": 0
+      },
+      "Mistake": {
+        "Blunder": 0,
+        "Inaccuracy": 0,
+        "Mistake": 14,
+        "Neutral": 0
+      },
+      "Neutral": {
+        "Blunder": 0,
+        "Inaccuracy": 1,
+        "Mistake": 0,
+        "Neutral": 334
+      }
+    }
+  },
+  "local_depth8": {
+    "accuracyMetrics": {
+      "n": 8,
+      "mae": 1.8091845871743057,
+      "mse": 6.829969271337944,
+      "rmse": 2.6134209900699017,
+      "medianAE": 0.8866195187458032,
+      "pearson": 0.9293999681248761,
+      "spearman": 0.7349931063856169
+    },
+    "agreement": 0.8362282878411911,
+    "labels": {
+      "Blunder": {
+        "precision": 0.8947368421052632,
+        "recall": 0.6296296296296297,
+        "f1": 0.7391304347826086
+      },
+      "Inaccuracy": {
+        "precision": 0.23076923076923078,
+        "recall": 0.3333333333333333,
+        "f1": 0.2727272727272727
+      },
+      "Mistake": {
+        "precision": 0.4,
+        "recall": 0.2857142857142857,
+        "f1": 0.3333333333333333
+      },
+      "Neutral": {
+        "precision": 0.9164179104477612,
+        "recall": 0.9164179104477612,
+        "f1": 0.9164179104477612
+      }
+    },
+    "confusion": {
+      "Blunder": {
+        "Blunder": 17,
+        "Inaccuracy": 3,
+        "Mistake": 1,
+        "Neutral": 6
+      },
+      "Inaccuracy": {
+        "Blunder": 0,
+        "Inaccuracy": 9,
+        "Mistake": 2,
+        "Neutral": 16
+      },
+      "Mistake": {
+        "Blunder": 1,
+        "Inaccuracy": 3,
+        "Mistake": 4,
+        "Neutral": 6
+      },
+      "Neutral": {
+        "Blunder": 1,
+        "Inaccuracy": 24,
+        "Mistake": 3,
+        "Neutral": 307
+      }
+    }
+  }
+}

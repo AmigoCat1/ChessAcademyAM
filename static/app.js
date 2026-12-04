@@ -1,11 +1,14 @@
+import {installBoardDrag} from './board-drag.js';
 import {kind,notation,clockAt} from './report-model.js';
 import {reportTable,graph,badge} from './report.js';
 import {livePosition, paintEvaluation, liveBar, liveLabel} from './live-position.js';
-import {tutor} from './move-tutor.js';
+import {tutor,tutorText} from './move-tutor.js';
+let matePreview=null;
 let alternative=null, explanationOpen=false, summaryOpen=false, replay=false, replayTimer, previewRequest=0;
 function stopReplay(){ replay=false; clearTimeout(replayTimer); }
 function resetReviewView(){
   previewRequest++;
+  matePreview=null;
   alternative=null;
   explanationOpen=false;
   summaryOpen=false;
@@ -14,20 +17,82 @@ function currentGrade(){
   const row=activeReview() || tutorRow;
   return row?.afterFen===state.board?.fen ? row : null;
 }
+const modelNames={chesscom:"Chess.com Style",lichess:"Lichess Style",academy:"Academy Advanced"};
+function modelChoice(){
+  const active=state.settings.model || "chesscom";
+  if(state.review && !state.review.summaries)return '<p>Сохранён разбор старой версии. Нажми «Вся партия» для сравнения моделей.</p>';
+  return '<label class="coach-model">Модель <select id="review-model">'+Object.entries(modelNames).map(([key,name])=>'<option value="'+key+'" '+(key===active?'selected':'')+'>'+name+'</option>').join("")+'</select></label>';
+}
+function projectReview(review){
+  if(!review?.summaries)return review;
+  const model=state.settings.model || "chesscom";
+  return {...review,model,summary:review.summaries[model],moves:review.moves.map(r=>({...r,...r.scores[model]}))};
+}
+function comparison(review){
+  if(!review.summaries)return "";
+  const rows=Object.entries(modelNames).map(([key,name])=>{
+    const scores=review.summaries[key];
+    return '<tr><th>'+name+'</th>'+["w","b"].map(c=>'<td>'+fmt(scores[c].accuracy,"%")+'</td>').join("")+'</tr>';
+  });
+  const current=activeReview();
+  const reasons=current?.scores?'<p>'+esc(notation(current))+'</p><table><tr><th>Модель</th><th>Ход</th><th>Потеря, п. п.</th></tr>'+
+    Object.entries(modelNames).map(([key,name])=>{const v=current.scores[key];return '<tr><th>'+name+'</th><td>'+kind(v)[0]+'</td><td>'+fmt(v.winLoss)+'</td></tr>'}).join("")+'</table>':"";
+  const extra=Object.entries(modelNames).map(([key,name])=>{
+    const sum=review.summaries[key], counts={};
+    for(const r of review.moves){
+      const cat=r.scores[key].category;
+      counts[cat]??={w:0,b:0};counts[cat][r.color]++;
+    }
+    const stats=Object.entries(counts).map(([cat,v])=>kind({category:cat})[0]+': '+v.w+' / '+v.b).join(' · ');
+    return '<details><summary>'+name+'</summary><p>Белые / чёрные · ACPL '+fmt(sum.w.acpl)+' / '+fmt(sum.b.acpl)+'</p><p>'+esc(stats)+'</p>'+
+      (key==='chesscom'?'<p>Уровень игры за партию: '+(sum.w.gameRating??'мало ходов')+' / '+(sum.b.gameRating??'мало ходов')+'. Примерная оценка, ошибка в проверочной выборке около 380 пунктов.</p>':'')+'</details>';
+  }).join("");
+  return '<details><summary>Сравнить модели</summary><p>Chess.com Style считает потерянные шансы с учётом рейтингов. Lichess учитывает перепады оценки. Academy выделяет трудные решения.</p>'+
+    (review.neutralRating?'<p>В PGN нет двух рейтингов. Использована нейтральная оценка.</p>':'')+
+    '<table><tr><th>Точность</th><th>Белые</th><th>Чёрные</th></tr>'+rows.join("")+'</table>'+reasons+extra+'<small>Версия '+esc(review.modelVersion)+' · '+esc(review.engine)+' · глубина '+Math.min(...review.moves.map(r=>r.best.depth))+'–'+Math.max(...review.moves.map(r=>r.best.depth))+'</small></details>';
+}
+function shortText(row){
+  return row.brief || (row.explanation || "").split("\n").find(line=>line && !/Stockfish|модельных|расчёту|Движок/.test(line)) || "Посмотри продолжение на доске.";
+}
+function mateNote(line, side){
+  if(!line?.mate)return "";
+  const winner=line.mate>0?"w":"b";
+  const plies=matePreview?.plies || 1;
+  const used=winner===side ? Math.ceil(plies/2) : Math.floor(plies/2);
+  const n=Math.max(0,Math.abs(line.mate)-used);
+  const back=matePreview?button("mate-back","К сыгранному ходу","","choice"):"";
+  if(n===0)return '<span class="mate-note">Мат на доске</span>'+back;
+  const word=n%10===1 && n%100!==11?"ход":n%10>=2 && n%10<=4 && !(n%100>=12 && n%100<=14)?"хода":"ходов";
+  const pv=line.pv.slice(1);
+  return '<span class="mate-note">Возможен мат за '+n+' '+word+' · атакуют '+(winner==="w"?"белые":"чёрные")+'</span>'+
+    (pv.length?'<details><summary>Ходы к мату</summary><p>'+pv.map((san,i)=>'<button class="choice" data-mate-step="'+(i+2)+'">'+esc(san)+'</button>').join(" ")+'</p></details>':'')+back;
+}
+async function inspectMate(plies){
+  const row=currentGrade(), line=alternative?row?.best:row?.played;
+  if(!line?.mate || !Number.isInteger(plies) || plies<2 || plies>line.pv.length)return;
+  const token=++previewRequest;
+  const pgn='[SetUp "1"]\n[FEN "'+row.fen+'"]\n\n'+line.pv.slice(0,plies).join(" ")+" *";
+  const board=await api("board",{pgn,path:Array(plies).fill(0)});
+  if(token!==previewRequest || currentGrade()!==row)return;
+  matePreview={board,plies};
+  automatic.set(board,state.settings);
+  render();
+}
 function coachPanel(){
   const row=currentGrade(), moves=state.review?.moves, ply=state.board?.path.length || 0;
-  if(!row && !moves?.length)return state.board?.lastMove?gradeBox():"";
+  if(!row && !moves?.length)return modelChoice()+(state.board?.lastMove?gradeBox():"");
   const line=alternative?row?.best:row?.played;
-  const title=row ? (alternative?"Лучший ход · "+row.best.san:notation(row)+" · "+kind(row)[0]) : "Выбери ход для разбора";
+  const title=matePreview ? "Вариант мата · "+line.pv[matePreview.plies-1] : row ? (alternative?"Лучший ход · "+row.best.san:notation(row)+" · "+kind(row)[0]) : "Выбери ход для разбора";
   const last=mainPath() && ply===moves?.length;
-  return '<section class="panel rpanel"><div class="panel-body"><div class="between"><strong>'+
-    (row?badge(alternative?{category:"Best"}:row)+" ":"")+esc(title)+'</strong><b>'+esc(line?score(line):"")+'</b></div><div class="actions coach-actions">'+
+  return '<section class="panel rpanel"><div class="panel-body">'+modelChoice()+'<div class="between"><strong>'+
+    (row?badge(alternative?{category:"Best"}:row)+" ":"")+esc(title)+'</strong><b>'+esc(line?score(line):"")+'</b></div>'+mateNote(line,row?.color)+(row&&!matePreview?'<p class="coach-simple">'+esc(alternative?row.bestExplanation:shortText(row))+'</p>':'')+'<div class="actions coach-actions">'+
     (row?button("explain",explanationOpen?"Скрыть пояснение":"Объяснить","","choice"):"")+
     (row && row.best.uci!==row.uci?button("alternative",alternative?"Возобновить":"Лучший","","choice"):"")+
     (!alternative && (last || state.board?.variations?.length)?button(last?"report":"next",last?"Итоги":"Далее","","primary"):"")+
-    '</div>'+(explanationOpen&&row?'<div class="rwhy">'+esc(alternative?(row.bestExplanation || row.best.pv.join(" ")):row.explanation)+'</div>':"")+
-    (alternative?'<p>Линия Stockfish · '+esc(row.best.pv.join(" "))+'</p>':"")+
+    '</div>'+(explanationOpen&&row?'<div class="rwhy">'+esc("Возможное продолжение: "+((alternative?row.best:row.played).pv.slice(1,6).join(" ") || "партия окончена"))+'</div>':"")+
+
     (moves?.length?graph(moves,mainPath()?ply:0)+button("replay",replay?"Пауза":"Автопоказ","","choice"):"")+
+    (moves?.length?comparison(state.review):"")+
     (summaryOpen&&moves?.length?reportTable(state.review,state.board.headers)+criticalMoves(moves)+button("focus","К ключевому ходу","","choice"):"")+
     '</div></section>';
 }
@@ -63,9 +128,10 @@ let liveValue={white:null,text:'Stockfish считает…'}, tutorMessage='';
 const automatic=livePosition(value=>{liveValue=value;paintEvaluation(value,state.flipped)});
 let tutorRow=null;
 const moveTutor=tutor((text,row)=>{
-  tutorRow=row || null;
-  if(row && row.afterFen===state.board?.fen)render();
+  tutorRow=row ? {...row,...row.scores?.[state.settings.model || "chesscom"]} : null;
+  if(tutorRow)text=tutorText(tutorRow);
   tutorMessage=text;
+  if(row && row.afterFen===state.board?.fen)render();
   const target=document.querySelector('[data-move-grade]');
   if(target)target.textContent=text;
 });
@@ -412,7 +478,7 @@ function coords(s) {
 }
 function arrowLayer() {
   const key = state.board?.fen;
-  if(alternative)return "";
+  if(alternative || matePreview)return "";
   let annotations = [...(state.arrows[key] || [])];
   const row=currentGrade();
   const arrow=row?.pinArrow || ((explanationOpen || ["Mistake","Miss","Inaccuracy","Blunder"].includes(row?.category)) && row?.played.uciPv?.[1]);
@@ -462,7 +528,7 @@ function arrowLayer() {
   );
 }
 function boardHTML() {
-  const b = alternative || state.board;
+  const b = matePreview?.board || alternative || state.board;
   if (!b)
     return (
       '<div class="board-loading">' +
@@ -474,7 +540,7 @@ function boardHTML() {
       .filter((u) => u.startsWith(state.selected || "!"))
       .map((u) => u.slice(2, 4)),
   );
-  const grade = alternative ? {afterFen:b.fen,uci:currentGrade().best.uci,category:"Best"} : currentGrade();
+  const grade = matePreview ? null : alternative ? {afterFen:b.fen,uci:currentGrade().best.uci,category:"Best"} : currentGrade();
   const marked = grade?.afterFen === b.fen ? grade : null;
   let html = "";
   for (let i = 0; i < 64; i++) {
@@ -491,7 +557,7 @@ function boardHTML() {
       s +
       (p ? " " + pieceName(p) : "") +
       '" ' +
-      (alternative ? "disabled" : p ? 'draggable="true"' : "") +
+      (alternative || matePreview ? "disabled" : 'draggable="false"') +
       (marked && [marked.uci.slice(0,2),marked.uci.slice(2,4)].includes(s)
         ? ' style="--tone:'+kind(marked)[2]+'" data-grade="true"' : "") +
       ' class="sq ' +
@@ -644,7 +710,6 @@ function notationPanel() {
     (o?.exact ? o.name : null) ||
     b?.headers?.Opening ||
     "Партия";
-  const active = activeReview();
   return (
     '<section class="panel"><div class="panel-top"><div class="between"><span class="eyebrow">Позиция на доске</span>' +
     (b?.lastOpening?.eco || o?.eco
@@ -675,23 +740,6 @@ function notationPanel() {
       : state.tab === "notes"
         ? notesHTML()
         : linesHTML()) +
-    (active
-      ? '<div class="panel-body"><span class="tag">' +
-        esc(category(active)) +
-        '</span><p class="explain">' +
-        esc(active.explanation) +
-        '</p><div class="engine-line"><b>Точность ' +
-        fmt(active.accuracy, "%") +
-        '</b><div class="muted small">Потеря шансов: ' +
-        fmt(active.winLoss, " п. п.") +
-        " · Потеря сантипешек: " +
-        (active.cpLoss ?? "—") +
-        '</div></div><div class="engine-line"><b>Лучшее продолжение</b><div>' +
-        esc((active.best?.pv || []).slice(0, 12).join(" ")) +
-        '</div></div><div class="engine-line"><b>После сыгранного хода</b><div>' +
-        esc((active.played?.pv || []).slice(0, 12).join(" ")) +
-        "</div></div></div>"
-      : "") +
     "</section>"
   );
 }
@@ -1012,7 +1060,7 @@ function settingsFields() {
     Object.entries({
       quick: "Быстрый",
       standard: "Стандартный",
-      deep: "Глубокий",
+      deep: "Глубокий",expert:"Экспертный",
       custom: "Пользовательский",
     })
       .map(
@@ -1641,7 +1689,7 @@ async function runJob(kind, forComputer = false) {
     state.job = null;
     state.progress = null;
     if (kind === "review") {
-      state.review = result;
+      state.review = projectReview(result);
       state.tab = "moves";
       toast("Разбор партии готов");
       if(!mainPath() || !b.path.length)await position([0]);
@@ -1957,6 +2005,12 @@ async function openFen(fen) {
 }
 async function doAction(k) {
   if(k!=="replay")stopReplay();
+  if(matePreview && k!=="flip"){
+    matePreview=null;
+    if(k==="mate-back")alternative=null;
+    automatic.set(alternative || state.board,state.settings);
+    if(k==="mate-back")return render();
+  }
   if(alternative && !["alternative","explain","flip","report","replay"].includes(k)){
     resetReviewView();
     automatic.set(state.board,state.settings);
@@ -2118,6 +2172,7 @@ async function clicks(event) {
   if (el.disabled) return;
   const d = el.dataset;
   if(d.action!=="replay")stopReplay();
+  if(d.mateStep)return inspectMate(Number(d.mateStep));
   if (d.page) return navigate(d.page);
   if (d.action) return doAction(d.action);
   if (d.tab) {
@@ -2139,7 +2194,7 @@ async function clicks(event) {
     state.exercise = null;
     state.lesson = null;
     await boardLoad({ pgn: g.pgn }, { reset: true });
-    state.review = g.review;
+    state.review = projectReview(g.review);
     state.gameId = g.id;
     render();
     return;
@@ -2193,24 +2248,10 @@ function showError(error) {
 document.addEventListener("click", (event) => {
   clicks(event).catch(showError);
 });
-document.addEventListener("dragstart", (e) => {
-  const s = e.target.closest("[data-square]")?.dataset.square;
-  if (!s || !state.board?.legal.some((m) => m.startsWith(s))) {
-    e.preventDefault();
-    return;
-  }
-  e.dataTransfer.setData("text/plain", s);
-  e.dataTransfer.effectAllowed = "move";
-});
-document.addEventListener("dragover", (e) => {
-  if (e.target.closest("[data-square]")) e.preventDefault();
-});
-document.addEventListener("drop", (e) => {
-  const sq = e.target.closest("[data-square]")?.dataset.square;
-  if (!sq) return;
-  e.preventDefault();
-  clickSquare(sq, e.dataTransfer.getData("text/plain")).catch(showError);
-});
+installBoardDrag(
+  sq=>!matePreview && !alternative && !state.annotations && !state.movePending && state.board?.legal.some(m=>m.startsWith(sq)),
+  (to,from)=>clickSquare(to,from).catch(showError)
+);
 document.addEventListener("keydown", (e) => {
   if (
     document.querySelector("#dialog").open ||
@@ -2249,6 +2290,13 @@ document.addEventListener("input", (e) => {
 document.addEventListener("change", async (e) => {
   const a = e.target;
   try {
+    if(a.id==="review-model"){
+      resetReviewView();automatic.set(state.board,state.settings);
+      state.settings.model=a.value;
+      state.review=projectReview(state.review);
+      if(tutorRow?.scores){Object.assign(tutorRow,tutorRow.scores[a.value]);tutorMessage=tutorText(tutorRow)}
+      persist();render();
+    }
     if (a.id === "pgn-file" && a.files[0]) {
       if (a.files[0].size > 8 * 1024 * 1024)
         throw Error("Файл превышает 8 МБ.");
@@ -2263,7 +2311,7 @@ document.addEventListener("change", async (e) => {
       document.querySelector("#depth").value = {
         quick: 8,
         standard: 12,
-        deep: 18,
+        deep: 18,expert:24,
       }[a.value];
       document.querySelector("#nodes").value = 0;
       document.querySelector("#timeMs").value = 0;

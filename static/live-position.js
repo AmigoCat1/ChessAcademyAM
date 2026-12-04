@@ -7,9 +7,31 @@ export function displayEvaluation(board,line,error) {
   }
   if (!line) return {white:null,text:error||'Stockfish считает…'};
   const cp=line.cp, mate=line.mate;
-  const text=mate!=null?'Мат за '+Math.abs(mate)+' · '+(mate>0?'белые':'чёрные'):
+  const text=mate!=null?'Возможен мат за '+Math.abs(mate)+' · '+(mate>0?'белые':'чёрные'):
     (cp>0?'+':'')+(cp/100).toFixed(2)+' · '+(cp===0?'равенство':cp>0?'в пользу белых':'в пользу чёрных');
   return {white:mate!=null?(mate>0?100:0):50+49*Math.tanh(cp/450),text};
+}
+
+async function serverLine(board,settings,signal){
+  const post=await fetch('/api/jobs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+    kind:'analysis',pgn:board.pgn,path:board.path,settings:{...settings,multiPV:1}
+  })});
+  const job=await post.json();
+  if(!post.ok)throw Error(job.error || 'Серверный анализ недоступен');
+  const url='/api/jobs/'+encodeURIComponent(job.id);
+  const cancel=()=>{fetch(url,{method:'DELETE'}).catch(()=>{})};
+  if(signal.aborted){cancel();throw new DOMException('Отменено','AbortError')}
+  signal.addEventListener('abort',cancel,{once:true});
+  try{
+    while(!signal.aborted){
+      const res=await fetch(url,{signal});
+      const status=await res.json();
+      if(!res.ok || ['error','cancelled'].includes(status.status))throw Error(status.error || 'Анализ остановлен');
+      if(status.status==='done')return status.result;
+      await new Promise(r=>setTimeout(r,200));
+    }
+    throw new DOMException('Отменено','AbortError');
+  }finally{signal.removeEventListener('abort',cancel)}
 }
 
 // One outstanding search per board surface. Navigation invalidates cached callbacks too.
@@ -24,7 +46,13 @@ export function livePosition(onChange, search=analyzeInWorker) {
     const signal=controller.signal;
     timer=setTimeout(async()=>{
       try{
-        const result=await search(board.startFen||board.fen,{...settings,multiPV:1},{signal,moves:board.history.map(m=>m.uci)});
+        let result;
+        try{
+          result=await search(board.startFen||board.fen,{...settings,multiPV:1},{signal,moves:board.history.map(m=>m.uci)});
+        }catch(error){
+          if(signal.aborted || !board.pgn)throw error;
+          result=await serverLine(board,settings,signal);
+        }
         if(id===sequence)onChange(displayEvaluation(board,result.lines[0], 'Нет оценки'));
       }catch(e){if(id===sequence)onChange(displayEvaluation(board,null,e.message));}
     },150);
