@@ -25,6 +25,9 @@ def _item(name: str, item_id: str) -> dict[str, Any]:
 
 
 def lesson(item_id: str) -> dict[str, Any]:
+    if item_id.startswith("study-"):
+        chapter = _item("study-chapters.json", item_id)
+        return {**chapter, "summary": chapter["plan"], "questions": [], "goals": []}
     info = _item("lessons.json", item_id)
     return {**info, "pgn": (CONTENT / "lessons" / f"{item_id}.pgn").read_text(encoding="utf-8")}
 
@@ -66,6 +69,8 @@ def check(item_id: str, uci: str) -> dict[str, Any]:
 
 def catalog() -> dict[str, Any]:
     return {"sections": _data("curriculum.json"), "lessons": _data("lessons.json"),
+            "studies": [{k: row[k] for k in ("id", "title", "group", "study", "side")}
+                        for row in _data("study-chapters.json")],
             "exercises": [exercise(row["id"]) for row in _data("exercises.json")]}
 
 

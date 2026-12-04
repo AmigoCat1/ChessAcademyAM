@@ -10,6 +10,7 @@ globalThis.Worker = class Worker {
     this.thread = new Thread(new URL('./wasm-worker-host.cjs', import.meta.url), {workerData:url.href});
     this.thread.on('message', data => this.onmessage?.({data}));
     this.thread.on('error', error => { console.error(error); this.onerror?.(error); });
+    this.thread.unref();
   }
   postMessage(value) { this.thread.postMessage(value); }
   terminate() { this.thread.terminate(); }
@@ -31,7 +32,9 @@ test('WASM MultiPV, WDL, search statistics and cache', async () => {
   assert.equal(starts, launched);
 });
 test('Fool’s mate from a history: White-oriented mate and WDL', async () => {
+  const launched=starts;
   const {turn, lines} = await analyzeInWorker(start, {depth:5,multiPV:1}, {moves:['f2f3','e7e5','g2g4']});
+  assert.equal(starts,launched);
   assert.equal(turn, 'b');
   assert.equal(lines[0].uci, 'd8h4');
   assert.equal(lines[0].mate, -1);
@@ -51,6 +54,11 @@ test('invalid move text cannot enter UCI commands', async () => {
 test('execution or loading failure rejects the request', async () => {
   const RealWorker = globalThis.Worker;
   try {
+    // Occupy the warm worker so the simultaneous request exercises startup failure.
+    const controller=new AbortController();
+    const active=analyzeInWorker(start,{depth:24},{signal:controller.signal});
+    controller.abort();
+    await assert.rejects(active,{name:'AbortError'});
     globalThis.Worker = class {
       postMessage() { queueMicrotask(() => this.onerror(new Error('WASM load failed'))); }
       terminate() {}

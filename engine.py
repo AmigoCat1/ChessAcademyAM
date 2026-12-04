@@ -15,6 +15,7 @@ from dataclasses import dataclass, replace
 import chess
 import chess.engine
 
+from analysis_models import attach, VERSION, rating_difference
 from core import load_game, locate
 from explanations import explain_move, balance
 from mate_proof import corrected
@@ -235,7 +236,13 @@ def move_lines(proc, board, move, cfg, cancel):
     if played["uci"] not in candidates:
         candidates[played["uci"]] = corrected(board, played)
     side = "w" if board.turn else "b"
-    ordered = sorted(candidates.values(), key=lambda line: win_percent(line, side), reverse=True)
+    def order(line):
+        mate = line["mate"]
+        sign = 1 if side=="w" else -1
+        if mate is None:
+            return (1, sign * line["cp"])
+        return (2, -abs(mate)) if sign * mate > 0 else (0, abs(mate))
+    ordered = sorted(candidates.values(), key=order, reverse=True)
     return ordered[:len(lines)], candidates[played["uci"]]
 
 
@@ -316,8 +323,21 @@ def _review_move(proc, board, move, cfg, cancel):
                 pinned_by = chess.square_name(attacker) + chess.square_name(king)
                 break
     preferred = board.parse_uci(best["uci"])
-    best_explanation = "\n".join(explain_move(board, preferred, best, best))
-    return {"pinArrow": pinned_by, "bestExplanation": best_explanation,
+    from explanations import short_comment
+    best_explanation = short_comment(board, preferred)
+    brief = short_comment(board, move)
+    if not is_best and loss >= 5 and len(played["pv"]) > 1:
+        reply = after.parse_uci(played["uciPv"][1])
+        if after.gives_check(reply) and played["pv"][1].endswith("#"):
+            brief = f"Этот ход позволяет сопернику поставить мат ходом {played['pv'][1]}."
+        elif after.is_capture(reply):
+            from explanations import NAMES
+            target = after.piece_type_at(reply.to_square) or chess.PAWN
+            brief = f"После {played['pv'][1]} соперник берёт на {chess.square_name(reply.to_square)}. Под ударом {NAMES[target]}."
+        else:
+            brief += f" Сильный ответ соперника — {played['pv'][1]}."
+
+    return {"brief":brief,"book":book,"brilliant":brilliant and is_best and stable,"pinArrow": pinned_by, "bestExplanation": best_explanation,
             "fen":board.fen(), "afterFen":after.fen(), "uci":move.uci(), "san":board.san(move), "color":side,
             "number":board.fullmove_number,"phase":phase(board),"category":label, "accuracy":accuracy,"winLoss":loss,
             "cpLoss":cp,"gap":gap,"unique":unique,"stable":stable,"deepChecked":checked,"drift":drift,
@@ -331,7 +351,7 @@ def review_move(board, move, settings, cancel=None):
         return _review_move(proc,board,move,cfg,cancel)
 
 
-def review(payload, cancel, progress):
+def review(payload, cancel, progress, on_move=None):
     cfg = Config.parse(payload.get("settings", {}))
     game = load_game(payload)
     board = game.board()
@@ -348,13 +368,20 @@ def review(payload, cancel, progress):
             best_board = board.copy(stack=False)
             best_board.push_uci(row["best"]["uci"])
             from explanations import move_facts
-            motifs = {f.motif for candidate in {move, chess.Move.from_uci(row["best"]["uci"])}
+            motifs = {f.motif for candidate in (move,)
                       for f in move_facts(board, candidate)}
             rows.append({**row, "ply":ply, "bestFen":best_board.fen(), "motifs":sorted(motifs),
                          "clockSeconds":nodes[ply-1].clock()})
+            if on_move:
+                # Move labels use the current and preceding positions. Full-game
+                # weights and accuracy are calculated once, after the final ply.
+                preview = [dict(r) for r in rows[-2:]]
+                attach(preview, game.headers)
+                on_move(preview[-1])
             board.push(move)
             progress({"done":ply,"total":len(moves)})
-        return {"moves":rows,"summary":summarize(rows),"engine":proc.id["name"]}
+        summaries = attach(rows,game.headers)
+        return {"moves":rows,"summary":summaries["chesscom"],"summaries":summaries,"model":"chesscom","modelVersion":VERSION,"neutralRating":rating_difference(game.headers) is None,"engine":proc.id["name"]}
 
 def coach(payload, cancel, progress):
     """Grade the candidate at its actual parent, including repetition history."""
@@ -363,4 +390,5 @@ def coach(payload, cancel, progress):
     move = board.parse_uci(payload["move"])
     row = review_move(board, move, payload.get("settings", {}), cancel)
     progress({"done":1,"total":1})
+    attach([row],game.headers)
     return row

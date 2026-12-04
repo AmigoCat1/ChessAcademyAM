@@ -290,3 +290,34 @@ def explain_move(board: chess.Board, move: chess.Move, best: Mapping | None = No
         if comment := line_comment(board, best, preferred, True):
             result.append(comment)
     return result
+
+
+def short_comment(board, move):
+    """Explain one visible consequence on the board."""
+    after = board.copy(stack=False)
+    after.push(move)
+    dest = chess.square_name(move.to_square)
+    name = NAMES[board.piece_type_at(move.from_square)].capitalize()
+    facts = move_facts(board, move)
+    if after.is_checkmate():
+        return "Мат. Королю некуда уйти, закрыться или взять атакующую фигуру нельзя."
+    if after.is_stalemate():
+        return "Пат. Шаха нет, а ходов у соперника больше нет."
+    if board.is_castling(move):
+        return "Король уходит из центра, а ладья выходит ближе к игре."
+    for fact in facts:
+        if fact.motif in {"fork","pin","skewer","promotion","en_passant","double_check","discovered_check","discovered_attack"}:
+            return fact.text
+    if board.is_capture(move):
+        victim = board.piece_type_at(move.to_square)
+        return f"{name} берёт на {dest}. Соперник теряет фигуру на этом поле." if victim != chess.PAWN else f"{name} берёт пешку на {dest}."
+    if after.is_check():
+        return f"{name} даёт шах с {dest}. Сопернику придётся защитить короля."
+    new = (targets(after, move.to_square, board.turn) - targets(board, move.from_square, board.turn)) & CENTER
+    if new:
+        return f"{name} с {dest} теперь контролирует {squares_text(new)}."
+    if any(f.motif=="development" for f in facts):
+        return f"{name} выходит с начального поля на {dest} и вступает в игру."
+    if facts and facts[0].motif!="mobility":
+        return facts[0].text
+    return f"{name} переходит с {chess.square_name(move.from_square)} на {dest}."

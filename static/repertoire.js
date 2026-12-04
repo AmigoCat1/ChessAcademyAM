@@ -1,3 +1,4 @@
+import {installBoardDrag} from './board-drag.js';
 import {livePosition,paintEvaluation} from './live-position.js';
 import {tutor,tutorText} from './move-tutor.js';
 const automatic=livePosition(value=>paintEvaluation(value,run?.side==='b'));
@@ -59,11 +60,12 @@ function render() {
     const square = file + rank, button = document.createElement("button"), symbol = board.squares[square];
     button.dataset.square = square;
     button.setAttribute("aria-label",square+(symbol ? " "+pieces[symbol.toLowerCase()] : ""));
-    button.className = "cell";
+    button.className = "cell sq";
+    button.classList.toggle("occupied",Boolean(symbol));
     button.classList.toggle("dark", ("abcdefgh".indexOf(file)+Number(rank))%2===1);
     button.classList.toggle("last", [board.lastMove?.slice(0,2),board.lastMove?.slice(2,4)].includes(square));
     button.classList.toggle("selected",square === selected);
-    button.classList.toggle("target",Boolean(selected && board.legal.some(m=>m.startsWith(selected+square))));
+    button.classList.toggle("legal",Boolean(selected && board.legal.some(m=>m.startsWith(selected+square))));
     button.classList.toggle("check",square === board.checkSquare);
     if (symbol) button.innerHTML = piece(symbol);
     if (file===files[0] || rank===ranks.at(-1)) {
@@ -71,6 +73,7 @@ function render() {
     }
     boardBox.append(button);
   }
+  el("chapters").href="/?study="+encodeURIComponent(run.id);
   el("title").textContent = run.title;
   el("turn").textContent = run.done ? "Тренировка завершена" : "Вы играете "+(run.side === "w"?"белыми":"чёрными");
   el("count").textContent = "Своих ходов выполнено: "+run.steps+" из "+run.target;
@@ -94,7 +97,7 @@ async function lock(operation) {
 function complete() {
   if(!run.done) {
     run.done=true;
-    if(!run.retryKey)store.completed[run.id]=(store.completed[run.id]||0)+1;
+    if(!run.retryKey && run.forkIndex==null)store.completed[run.id]=(store.completed[run.id]||0)+1;
     save();render();
   }
 }
@@ -141,11 +144,11 @@ async function play(uci) {
         run.note="Линии достигли разной глубины: оценить ответ не удалось. Попробуйте учебное продолжение.";
       } else {
         recordProblem();
-        grader.stop();el("move-grade").textContent=tutorText(row);run.note="Попробуйте ещё раз. "+row.explanation;
+        grader.stop();el("move-grade").textContent=tutorText(row);run.note="Попробуйте ещё раз. "+(row.brief || row.explanation.split("\n")[0]);
       }
       save();render();return;
     }
-    feedback="Альтернативный ход принят. "+row.explanation;
+    feedback="Альтернативный ход принят. "+(row.brief || row.explanation.split("\n")[0]);
     el("move-grade").textContent=tutorText(row);
   }
   const next=await api("/api/board",{...boardPayload(),move:uci});
@@ -163,8 +166,11 @@ async function play(uci) {
 el("board").addEventListener("click",event=>{
   const square=event.target.closest("[data-square]")?.dataset.square;
   if(!square||busy||!board||run.done||run.side!==board.turn)return;
-  const matches=selected && board.legal.filter(m=>m.startsWith(selected+square));
-  if(matches?.length) {
+  chooseSquare(square,selected);
+});
+function chooseSquare(square,from) {
+  const matches=from ? board.legal.filter(m=>m.startsWith(from+square)) : [];
+  if(matches.length) {
     let move=matches[0];
     if(matches.length>1) {
       const promote=window.prompt("Превращение: q — ферзь, r — ладья, b — слон, n — конь","q");
@@ -173,19 +179,27 @@ el("board").addEventListener("click",event=>{
     }
     selected="";lock(()=>play(move));
   } else {selected=selected!==square && board.legal.some(m=>m.startsWith(square))?square:"";render()}
-});
-async function start() {
+}
+installBoardDrag(square=>{
+  if(busy || !board || run.done || run.side!==board.turn)return;
+  return new Set(board.legal.filter(m=>m.startsWith(square)).map(m=>m.slice(2,4)));
+},chooseSquare);
+async function start(forkIndex=null) {
   grader.stop();el("move-grade").textContent="";
   const lesson=await api("/api/lesson?id="+encodeURIComponent(el("lesson").value));
-  const path=Array(startPly[lesson.id]||0).fill(0);
+  const fork=lesson.forks?.[forkIndex];
+  const suffix=fork ? "&fork="+forkIndex : "";
+  if(lesson.group)history.replaceState(null,"","?chapter="+encodeURIComponent(lesson.id)+suffix);
+  else history.replaceState(null,"",location.pathname);
+  const path=fork?.path || Array(lesson.startPly ?? startPly[lesson.id] ?? 0).fill(0);
   const position=await api("/api/board",{pgn:lesson.pgn,path});
   run={id:lesson.id,title:lesson.title,plan:lesson.plan,side:lesson.side==="white"?"w":"b",
-    mode:el("mode").value,offbook:false,target:6,steps:0,note:lesson.summary};
+    mode:el("mode").value,forkIndex:fork ? forkIndex : null,offbook:false,target:fork ? 1 : lesson.group ? Math.ceil((position.mainline.length-path.length)/2) : 6,steps:0,note:fork ? fork.move+" · "+fork.why : lesson.summary};
   update(position);await opponent();
 }
-el("new").onclick=()=>lock(start);
+el("new").onclick=()=>lock(()=>start(run?.forkIndex));
 el("lesson").onchange=()=>lock(start);
-el("mode").onchange=()=>lock(start);
+el("mode").onchange=()=>lock(()=>start(run?.forkIndex));
 el("retry").onclick=()=>lock(async()=>{
   const problem=Object.values(store.problems).filter(p=>!p.solved||p.record.due<=Date.now()).sort((a,b)=>a.record.due-b.record.due)[0];
   if(!problem)return;
@@ -205,8 +219,16 @@ el("hint").onclick=()=>lock(async()=>{
   }
 });
 lock(async()=>{
-  lessons=(await api("/api/education")).lessons;
+  const catalog=await api("/api/education");
+  lessons=[...catalog.lessons,...(catalog.studies || [])];
   for(const lesson of lessons)el("lesson").add(new Option(lesson.title,lesson.id));
+  const chapter=new URLSearchParams(location.search).get("chapter");
+  const forkText=new URLSearchParams(location.search).get("fork");
+  const requestedFork=/^\d+$/.test(forkText || "") ? Number(forkText) : null;
+  if(chapter && lessons.some(l=>l.id===chapter) && (store.session?.id!==chapter || store.session.done || (store.session.forkIndex ?? null)!==requestedFork)) {
+    el("lesson").value=chapter;
+    return start(requestedFork);
+  }
   if(store.session && lessons.some(l=>l.id===store.session.id)) {
     run=store.session;
     el("lesson").value=run.id;el("mode").value=run.mode;

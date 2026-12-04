@@ -1,39 +1,37 @@
-"""Start the local application and open the browser once this server is ready."""
+"""Open the local Windows application after its own server binds the port."""
+import errno
 import os
-from functools import partial
 from pathlib import Path
-import subprocess
 import sys
-import time
-import urllib.request
 import webbrowser
+
+APP_ROOT = Path(__file__).resolve().parent
+
+
+def open_app(port):
+    if not os.environ.get("ACADEMY_NO_BROWSER"):
+        webbrowser.open(f"http://127.0.0.1:{port}/")
 
 
 def main():
-    root = Path(__file__).resolve().parent
-    base = "http://127.0.0.1:8765"
-    process = subprocess.Popen([sys.executable, str(root / "server.py")], cwd=root)
-    request = partial(urllib.request.urlopen, base, timeout=0.4)
+    if not (APP_ROOT / "server.py").is_file():
+        print(f"В папке {APP_ROOT} отсутствует server.py. Распакуйте полную сборку и запустите start.cmd из неё.")
+        return 1
+    sys.path.insert(0, str(APP_ROOT))
+    from server import main as serve
+
+    icon = APP_ROOT / "static" / "favicon.ico"
+    if not icon.is_file():
+        print("В папке приложения отсутствует static/favicon.ico. Распакуйте архив полностью.")
+        return 1
     try:
-        for _ in range(80):
-            if process.poll() is not None:
-                return process.returncode
-            try:
-                with request() as response:
-                    if response.status == 200:
-                        print(f"Chess Academy AI: {base}", flush=True)
-                        if not os.environ.get("ACADEMY_NO_BROWSER"):
-                            webbrowser.open(base)
-                        break
-            except OSError:
-                time.sleep(0.15)
-        return process.wait()
-    except KeyboardInterrupt:
-        return 0
-    finally:
-        if process.poll() is None:
-            process.terminate()
-            process.wait()
+        serve(on_ready=open_app)
+    except OSError as error:
+        if getattr(error, "winerror", None) == 10048 or error.errno == errno.EADDRINUSE:
+            print("Порт уже занят. Закройте окно предыдущего запуска Chess Academy и снова откройте start.cmd.")
+            return 1
+        raise
+    return 0
 
 
 if __name__ == "__main__":
