@@ -346,7 +346,7 @@ textarea {
   width: 100%;
   background: #e3ead6;
   display: block;
-  transition: height 0.2s;
+  height: 50%;
 }
 .eval.unknown {
   background: repeating-linear-gradient(
