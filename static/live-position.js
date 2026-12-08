@@ -9,7 +9,7 @@ export function displayEvaluation(board,line,error) {
   const cp=line.cp, mate=line.mate;
   const text=mate!=null?'Возможен мат за '+Math.abs(mate)+' · '+(mate>0?'белые':'чёрные'):
     (cp>0?'+':'')+(cp/100).toFixed(2)+' · '+(cp===0?'равенство':cp>0?'в пользу белых':'в пользу чёрных');
-  return {white:mate!=null?(mate>0?100:0):50+49*Math.tanh(cp/450),text};
+  return {white:mate!=null?(mate>0?100:0):50+49*Math.tanh(cp/450),text,move:line.san || line.uci?.replace(/^([a-h][1-8])([a-h][1-8])([qrbn]?)$/,'$1–$2$3')};
 }
 
 async function serverLine(board,settings,signal){
@@ -48,14 +48,24 @@ export function livePosition(onChange, search=analyzeInWorker) {
       try{
         let result;
         try{
-          result=await search(board.startFen||board.fen,{...settings,multiPV:1},{signal,moves:board.history.map(m=>m.uci)});
+          let lastUpdate = -Infinity;
+          result = await search(board.startFen || board.fen, {...settings, multiPV:1}, {
+            signal, moves:board.history.map(m => m.uci),
+            onProgress(line) {
+              const now = performance.now();
+              if (id !== sequence || line.depth < 5 || now - lastUpdate < 250) return;
+              lastUpdate = now;
+              const value = displayEvaluation(board, line);
+              onChange({...value, text:value.text + ' · уточняется'});
+            },
+          });
         }catch(error){
           if(signal.aborted || !board.pgn)throw error;
           result=await serverLine(board,settings,signal);
         }
         if(id===sequence)onChange(displayEvaluation(board,result.lines[0], 'Нет оценки'));
       }catch(e){if(id===sequence)onChange(displayEvaluation(board,null,e.message));}
-    },150);
+    },0);
   }
   return {stop,set};
 }
@@ -89,6 +99,11 @@ function moveScale(target) {
 export function paintEvaluation(value, flipped = false) {
   const label = document.querySelector('[data-live-label]');
   if (label) label.textContent = value.text;
+  const best = document.querySelector('[data-live-best]');
+  if (best) {
+    best.textContent = value.move ? 'Лучший ход: ' + value.move : '';
+    best.hidden = !value.move;
+  }
   const bar = document.querySelector('[data-live-bar]');
   if (!bar) return;
   bar.classList.remove('unknown');

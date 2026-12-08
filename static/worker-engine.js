@@ -40,7 +40,7 @@ function parseInfo(message, turn) {
 }
 
 /** fen is a library-validated root FEN; moves optionally preserve repetition history. */
-export async function analyzeInWorker(fen, settings = {}, { signal, moves = [] } = {}) {
+export async function analyzeInWorker(fen, settings = {}, { signal, moves = [], onProgress } = {}) {
   const aborted = () => new DOMException('Анализ отменён.', 'AbortError');
   if (signal?.aborted) throw aborted();
   if (typeof fen !== 'string' || /[\r\n]/.test(fen) || !/^[wb]$/.test(fen.split(' ')[1]) ||
@@ -105,6 +105,7 @@ export async function analyzeInWorker(fen, settings = {}, { signal, moves = [] }
       } else {
         const line = parseInfo(data, turn);
         if (line) {
+          if (line.rank === 1) onProgress?.(line);
           if (!depths.has(line.depth)) depths.set(line.depth, new Map());
           depths.get(line.depth).set(line.rank, line);
         }

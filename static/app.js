@@ -702,6 +702,7 @@ function workspace() {
     '<div class="workspace"><section class="stage">' +
     player(state.flipped ? "w" : "b") +
     boardHTML() + liveLabel +
+    (["free", "review"].includes(state.page) ? '<div class="small" data-live-best hidden></div>' : "") +
     player(state.flipped ? "b" : "w") +
     toolbar() +
     '</section><aside class="side">' +
