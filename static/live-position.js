@@ -60,17 +60,42 @@ export function livePosition(onChange, search=analyzeInWorker) {
   return {stop,set};
 }
 
-export function paintEvaluation(value,flipped=false) {
-  const label=document.querySelector('[data-live-label]');
-  if(label)label.textContent=value.text;
-  const bar=document.querySelector('[data-live-bar]');
-  if(!bar)return;
-  bar.classList.toggle('unknown',value.white==null);
-  bar.style.backgroundColor=flipped?'#e3ead6':'#303932';
-  bar.title=value.text;
-  const fill=bar.firstElementChild;
-  fill.style.backgroundColor=flipped?'#303932':'#e3ead6';
-  fill.style.height=(value.white==null?0:flipped?100-value.white:value.white)+'%';
+// The board markup can be replaced between frames. Keep the scale's position
+// here so a redraw continues the same movement.
+let displayedWhite = 50;
+let targetWhite = 50;
+let frame;
+
+function drawFill(bar) {
+  bar.firstElementChild.style.height = displayedWhite + '%';
+}
+
+function moveScale(target) {
+  if (target === targetWhite) return;
+  targetWhite = target;
+  cancelAnimationFrame(frame);
+  const from = displayedWhite;
+  const start = performance.now();
+  function tick(now) {
+    const t = Math.min(1, Math.max(0, (now - start) / 400));
+    displayedWhite = target + (from - target) * (1 - t) ** 3;
+    const bar = document.querySelector('[data-live-bar]');
+    if (bar) drawFill(bar);
+    if (t < 1) frame = requestAnimationFrame(tick);
+  }
+  frame = requestAnimationFrame(tick);
+}
+
+export function paintEvaluation(value, flipped = false) {
+  const label = document.querySelector('[data-live-label]');
+  if (label) label.textContent = value.text;
+  const bar = document.querySelector('[data-live-bar]');
+  if (!bar) return;
+  bar.classList.remove('unknown');
+  bar.style.alignItems = flipped ? 'flex-start' : 'flex-end';
+  bar.title = value.text;
+  drawFill(bar);
+  if (Number.isFinite(value.white)) moveScale(value.white);
 }
 
 export const liveBar='<div class="eval unknown" data-live-bar><i></i></div>';

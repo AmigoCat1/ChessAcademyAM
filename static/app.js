@@ -215,10 +215,7 @@ const OPERA =
   '[Event "Парижская опера"]\n[Site "Париж"]\n[Date "1858.??.??"]\n[White "Пол Морфи"]\n[Black "Герцог Брауншвейгский и граф Изуар"]\n[Result "1-0"]\n\n1. e4 e5 2. Nf3 d6 3. d4 Bg4 4. dxe5 Bxf3 5. Qxf3 dxe5 6. Bc4 Nf6 7. Qb3 Qe7 8. Nc3 c6 9. Bg5 b5 10. Nxb5 cxb5 11. Bxb5+ Nbd7 12. O-O-O Rd8 13. Rxd7 Rxd7 14. Rd1 Qe6 15. Bxd7+ Nxd7 16. Qb8+ Nxb8 17. Rd8# 1-0';
 const groups = [
   ["Студия", ["home", "review", "free", "computer"]],
-  [
-    "Обучение",
-    ["academy", "explorer", "repertoire", "tactics", "mate", "endgame"],
-  ],
+  ["Обучение", ["academy", "explorer", "repertoire"]],
   ["Личное", ["games", "stats", "coach", "settings"]],
 ];
 const labels = {
@@ -1322,29 +1319,7 @@ function learningPage() {
       "</div>"
     );
   }
-  const kind = {
-    mate: "mate",
-    endgame: "endgame",
-    repertoire: "opening",
-    tactics: "tactic",
-  }[state.page];
-  return (
-    heading(
-      names[state.page],
-      "Найдите продолжение на доске. Ответ проверяется после хода.",
-      state.page === "repertoire"
-        ? '<a class="primary" href="/repertoire.html">Играть вариант за свою сторону</a>'
-        : "",
-    ) +
-    (state.page==="repertoire" ? studyCatalog(e.studies || []) : "") +
-    '<div class="grid">' +
-    (e.exercises
-      .filter((x) => x.kind === kind)
-      .map(exerciseCard)
-      .join("") ||
-      '<div class="card muted">В этой категории пока нет опубликованных заданий.</div>') +
-    "</div>"
-  );
+  return heading(names.repertoire) + studyCatalog(e.studies || []);
 }
 let studyGroup = "1.e4 e5", selectedStudy = "";
 function studyCatalog(chapters) {
@@ -1358,7 +1333,11 @@ function studyCatalog(chapters) {
   const sections = studies.map((study, index) => {
     const items=subset.filter(c=>c.study===study);
     return '<details '+((studies.includes(selectedStudy)?study===selectedStudy:index===0)?'open':'')+'><summary>'+ (items[0].side==="black"?"⚫ За чёрных":"⚪ За белых")+' · '+esc(study)+' <small>'+items.length+'</small></summary><ol>'+
-      items.map(c=>'<li><button data-lesson="'+esc(c.id)+'">'+esc(c.title)+(completed[c.id]?' ✓':'')+'</button><a class="choice" href="/repertoire.html?chapter='+encodeURIComponent(c.id)+'">Тренировать</a></li>').join("")+'</ol></details>';
+      items.map(c => {
+        const practice = state.page === "repertoire" ? "" :
+          '<a class="choice" href="/repertoire.html?chapter='+encodeURIComponent(c.id)+'">Тренировать</a>';
+        return '<li><button data-lesson="'+esc(c.id)+'">'+esc(c.title)+(completed[c.id]?' ✓':'')+'</button>'+practice+'</li>';
+      }).join("")+'</ol></details>';
   }).join("");
   return '<section class="card study-catalog"><h2>Дебютные студии</h2><div class="chips">'+buttons+'</div><div class="study-list">'+sections+'</div></section>';
 }
@@ -1375,8 +1354,10 @@ function studyForks(lesson) {
 }
 function lessonPanel() {
   const l = state.lesson;
+  const moveExplanation = state.board?.lastMove ? '<section class="panel tutor-panel"><div class="panel-top"><h2>Зачем сыграно '+esc(state.board.history.at(-1).san)+'?</h2></div><div class="panel-body"><p>'+esc(state.board.comment || state.board.purpose)+'</p>'+gradeBox()+'</div></section>' : '';
+  if (state.page === "repertoire") return moveExplanation;
   return (
-    studyForks(l) + (state.board?.lastMove ? '<section class="panel tutor-panel"><div class="panel-top"><h2>Зачем сыграно '+esc(state.board.history.at(-1).san)+'?</h2></div><div class="panel-body"><p>'+esc(state.board.comment || state.board.purpose)+'</p>'+gradeBox()+'</div></section>' : '') +
+    studyForks(l) + moveExplanation +
     '<div class="panel"><div class="panel-top"><span class="tag">' +
     esc(l.eco || "Урок") +
     '</span><h2 style="margin-top:7px">План игры</h2></div><div class="panel-body"><p class="explain">' +
