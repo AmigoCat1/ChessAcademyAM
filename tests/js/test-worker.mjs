@@ -18,7 +18,9 @@ globalThis.Worker = class Worker {
 const start = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 test('WASM MultiPV, WDL, search statistics and cache', async () => {
   const cfg = {depth:6,multiPV:2};
-  const answer = await analyzeInWorker(start, cfg);
+  const updates = [];
+  const answer = await analyzeInWorker(start, cfg, {onProgress: line => updates.push(line)});
+  assert.ok(updates.some(line => line.depth < cfg.depth && line.rank === 1));
   assert.match(answer.engineName, /Stockfish/);
   assert.equal(answer.lines.length, 2);
   for (const line of answer.lines) {
