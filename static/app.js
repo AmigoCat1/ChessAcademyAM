@@ -163,7 +163,6 @@ import { piece } from "./pieces.js";
 import { locales } from "./i18n.js";
 const names = locales.ru;
 const ICON = {
-  home: "m3 11 9-8 9 8 M5 10v10h5v-6h4v6h5V10",
   review: "M3 19h18 M4 15l5-6 4 3 7-8 M16 4h4v4",
   free: "M3 3h18v18H3z M9 3v18 M15 3v18 M3 9h18 M3 15h18",
   academy: "m2 9 10-5 10 5-10 5z M6 12v5q6 5 12 0v-5 M21 10v6",
@@ -171,7 +170,6 @@ const ICON = {
   tactics: "m14 2-10 12h7l-1 8 10-13h-7z",
   mate: "M4 19h16 M6 16l-2-9 5 4 3-7 3 7 5-4-2 9z",
   endgame: "M5 21h14 M8 17h8 M10 16v-4l-2-3q0-4 4-4t4 4l-2 3v4",
-  computer: "M6 6h12q2 0 2 2v10H4V8q0-2 2-2z M12 3v3 M8 10h1 M15 10h1 M9 14h6",
   games: "M3 6h7l2 2h9v12H3z",
   stats: "M4 20h16 M7 16v-4 M12 16V5 M17 16V8",
   coach: "M3 12a9 9 0 1 1 9 9 M12 12l6-7 M12 15a3 3 0 1 1 0-6",
@@ -213,7 +211,7 @@ const esc = (x) =>
 const OPERA =
   '[Event "Парижская опера"]\n[Site "Париж"]\n[Date "1858.??.??"]\n[White "Пол Морфи"]\n[Black "Герцог Брауншвейгский и граф Изуар"]\n[Result "1-0"]\n\n1. e4 e5 2. Nf3 d6 3. d4 Bg4 4. dxe5 Bxf3 5. Qxf3 dxe5 6. Bc4 Nf6 7. Qb3 Qe7 8. Nc3 c6 9. Bg5 b5 10. Nxb5 cxb5 11. Bxb5+ Nbd7 12. O-O-O Rd8 13. Rxd7 Rxd7 14. Rd1 Qe6 15. Bxd7+ Nxd7 16. Qb8+ Nxb8 17. Rd8# 1-0';
 const groups = [
-  ["Студия", ["home", "review", "free", "computer"]],
+  ["Студия", ["review"]],
   ["Обучение", ["academy", "explorer"]],
   ["Личное", ["games", "stats", "coach", "settings"]],
 ];
@@ -271,8 +269,6 @@ const state = {
   exercise: null,
   feedback: null,
   puzzleDone: false,
-  computerSide: "w",
-  playing: false,
   marks: {},
   arrows: {},
   stroke: "green",
@@ -379,7 +375,7 @@ function closeDialog() {
 }
 function isBoardPage() {
   return (
-    ["review", "free", "computer"].includes(state.page) ||
+    state.page === "review" ||
     !!state.exercise ||
     !!state.lesson
   );
@@ -387,12 +383,13 @@ function isBoardPage() {
 function render() {
   const x = state;
   document.title = names[x.page] + " · Chess Academy AI";
+  const scroll = document.querySelector(".side-body")?.scrollTop || 0;
   document.querySelector("#app").innerHTML =
     '<div class="shell ' +
-    (x.menu ? "menu" : "") +
-    '"><aside class="rail"><div class="brand"><span class="brandmark">' +
+    (isBoardPage() ? "board-view " : "") + (x.menu ? "menu" : "") +
+    '"><aside class="rail"><button class="brand" data-page="review" aria-label="Анализ партии"><span class="brandmark">' +
     piece("n") +
-    '</span><span>Chess Academy<small>AI</small></span></div><nav aria-label="Основная навигация">' +
+    '</span><span>Chess Academy<small>AI</small></span></button><nav aria-label="Основная навигация">' +
     groups
       .map(
         ([group, list]) =>
@@ -429,6 +426,8 @@ function render() {
     pageHTML() +
     "</div></main></div>";
   paintEvaluation(liveValue,state.flipped);
+  const side = document.querySelector(".side-body");
+  if (side) side.scrollTop = scroll;
   const m = document.querySelector(".move.active");
   if (m && m.offsetParent) {
     const list = m.closest(".moves");
@@ -455,7 +454,6 @@ function pageHTML() {
   if (state.page === "settings") return settingsPage();
   if (state.page === "games") return gamesPage();
   if (state.page === "stats" || state.page === "coach") return statsPage();
-  if (state.page === "home") return homePage();
   return learningPage();
 }
 function eqPath(a, b) {
@@ -614,9 +612,7 @@ function player(color) {
     "</span><strong>" +
     esc(raw && raw !== "?" ? raw : color === "w" ? "Белые" : "Чёрные") +
     (state.review && /^\d+$/.test(h[color==="w"?"WhiteElo":"BlackElo"])?" ("+esc(h[color==="w"?"WhiteElo":"BlackElo"])+")":"") +
-    "</strong><small>" +
-    (color === "w" ? "Белые" : "Чёрные") +
-    "</small>"+playerClock(color)+"</div>"
+    "</strong>"+playerClock(color)+"</div>"
   );
 }
 function playerClock(color){
@@ -677,42 +673,24 @@ function toolbar() {
 function workspace() {
   const study = state.lesson,
     x = state.exercise,
-    h = state.board?.headers || {},
-    t = x ? x.title : study ? study.title : names[state.page];
-  const subtitle = x
-    ? x.prompt
-    : study
-      ? study.summary
-      : state.page === "computer"
-        ? "Выберите сторону и сыграйте с локальным движком."
-        : state.page === "free"
-          ? "Исследуйте позицию и создавайте свои варианты."
-          : (h.Event && h.Event !== "?" ? h.Event : "Рабочая партия") +
-            (h.Date && h.Date !== "????.??.??"
-              ? " · " + h.Date.split(".")[0]
-              : "");
+    title = x?.title || study?.title || names[state.page];
   const act =
     x || study
       ? button("back-learning", "К разделу", "explorer")
       : button("import", "Импорт", "import") +
         button("save", "Сохранить", "save") + (state.review ? button("report",summaryOpen?"Скрыть сводку":"Сводка партии","review","primary") : (state.page==="review" ? button("review-all","Отчёт о партии","review","primary",(!state.board?.mainline?.length || state.job || !state.engine?.available)?"disabled":"") : ""));
   return (
-    heading(t, subtitle, act) +
     '<div class="workspace"><section class="stage">' +
-    player(state.flipped ? "w" : "b") +
-    boardHTML() + liveLabel +
-    (["free", "review"].includes(state.page) ? '<div class="small" data-live-best hidden></div>' : "") +
+    player(state.flipped ? "w" : "b") + boardHTML() +
     player(state.flipped ? "b" : "w") +
-    toolbar() +
-    '</section><aside class="side">' +
-    (!x && !study && (state.page==="review" || state.review) ? coachPanel() : "") +
-    (x ? exercisePanel() : study ? lessonPanel() : "") +
-    (state.page === "computer" ? computerPanel() : "") +
-    (x
-      ? ""
-      : notationPanel() +
-        enginePanel()) +
-    "</aside></div>"
+    '</section><aside class="side"><div class="board-actions">' + act +
+    '</div><div class="side-body">' +
+    (study || x ? '<h1>' + esc(title) + '</h1>' : '') +
+    liveLabel +
+    (state.page === "review" ? '<div class="small" data-live-best hidden></div>' : "") +
+    (x ? exercisePanel() : study ? lessonPanel() : coachPanel()) +
+    (x ? "" : notationPanel() + enginePanel()) +
+    '</div><div class="board-controls">' + toolbar() + '</div></aside></div>'
   );
 }
 function notationPanel() {
@@ -951,23 +929,6 @@ function enginePanel() {
 function fmt(n, s = "") {
   return typeof n === "number" && Number.isFinite(n) ? n.toFixed(1) + s : "—";
 }
-function computerPanel() {
-  return (
-    '<section class="panel"><div class="panel-body"><label class="field">Ваша сторона<select id="computer-color"><option value="w">Белые</option><option value="b" ' +
-    (state.computerSide === "b" ? "selected" : "") +
-    ">Чёрные</option></select></label>" +
-    button(
-      state.playing ? "end-game" : "new-game",
-      state.playing ? "Завершить игру" : "Начать новую игру",
-      "computer",
-      "primary",
-      !state.engine?.available && state.settings.adapter !== "browser"
-        ? "disabled"
-        : "",
-    ) +
-    "</div></section>"
-  );
-}
 function card(id, title, detail, ico = "note", attr = "") {
   return (
     '<button class="card card-button" ' +
@@ -981,47 +942,6 @@ function card(id, title, detail, ico = "note", attr = "") {
     "</h2><p>" +
     esc(detail) +
     "</p></button>"
-  );
-}
-function homePage() {
-  return (
-    heading("Шахматная студия", "Выберите партию или начните тренировку.") +
-    '<div class="grid">' +
-    card(
-      "import",
-      "Импорт партии",
-      "Вставьте PGN или загрузите файл.",
-      "import",
-    ) +
-    card(
-      "opera",
-      "Партия в Опере",
-      "Пол Морфи · Париж, 1858 · 17 ходов",
-      "review",
-    ) +
-    card(
-      null,
-      "Вернуться к доске",
-      state.board?.status || "Анализ текущей позиции",
-      "free",
-      'data-page="review"',
-    ) +
-    '</div><h2 class="subhead">Продолжить обучение</h2><div class="grid">' +
-    card(
-      null,
-      "Академия дебютов",
-      "Поиск дебютов и разбор вариантов на доске.",
-      "academy",
-      'data-page="academy"',
-    ) +
-    card(
-      null,
-      "Исправить ошибку",
-      "Тренировка по сохранённым разборам.",
-      "coach",
-      'data-page="coach"',
-    ) +
-    "</div>"
   );
 }
 function gamesPage() {
@@ -1331,11 +1251,23 @@ function studyCatalog(chapters) {
 
 function lessonPanel() {
   const board = state.board;
-  const mark = statusControl(state.lesson);
-  if (!board?.lastMove) return mark;
-  return mark + '<section class="panel tutor-panel"><div class="panel-top"><h2>Зачем сыграно ' +
-    esc(board.history.at(-1).san) + '?</h2></div><div class="panel-body"><p>' +
-    esc(board.comment || board.purpose) + '</p>' + gradeBox() + '</div></section>';
+  const lesson = state.lesson;
+  const split = lesson.continuationStart;
+  const gambit = /гамбит|gambit/i.test(lesson.title);
+  const moves = board?.mainline?.slice(split) || [];
+  const steps = moves.map(move => {
+    const current = eqPath(board.path, move.path);
+    const number = move.number + (move.color === "w" ? ". " : "… ");
+    return `<button class="choice" data-path="${move.path.join(",")}" aria-current="${current ? "step" : "false"}">${number}${esc(move.san)}</button>`;
+  }).join("");
+  const start = Array(split).fill(0).join(",");
+  return `<section class="study-line">
+    <p>${esc(lesson.plan)}</p>
+    <h2>${gambit ? "Продолжение гамбита" : "Продолжение партии"}</h2>
+    <div class="chips"><button class="choice" data-path="${start}">Исходная позиция</button>${steps}</div>
+    ${board?.lastMove ? '<p><b>' + esc(board.history.at(-1).san) + '</b> · ' + esc(board.comment || board.purpose) + '</p>' : ""}
+    ${gradeBox()}${statusControl(lesson)}
+  </section>`;
 }
 function exercisePanel() {
   return (
@@ -1436,7 +1368,7 @@ const boardFields = [
 ];
 function saveWorkspace() {
   if (
-    ["review", "free", "computer"].includes(state.page) &&
+    state.page === "review" &&
     state.board &&
     !state.lesson &&
     !state.exercise
@@ -1453,7 +1385,6 @@ async function navigate(page) {
   ++boardRequest;
   await stopJob(false);
   state.menu = false;
-  state.playing = false;
   state.exercise = null;
   state.lesson = null;
   state.feedback = null;
@@ -1461,7 +1392,7 @@ async function navigate(page) {
   state.filter = "";
   state.error = null;
   render();
-  if (["review", "free", "computer"].includes(page)) {
+  if (page === "review") {
     if (sessions.has(page)) {
       Object.assign(state, sessions.get(page));
       refreshPosition();
@@ -1492,7 +1423,7 @@ async function openLesson(id) {
   const chapter = state.education.studies.find(c => c.id === id);
   state.lesson = chapter?.english ? {...l, title:l.title + " (" + chapter.english + ")"} : l;
   if (l.group) selectedStudy = l.study;
-  await boardLoad({ pgn: l.pgn, path: Array(l.startPly || 0).fill(0) }, { reset: true });
+  await boardLoad({ pgn: l.pgn, path: Array(l.continuationStart ?? l.startPly ?? 0).fill(0) }, { reset: true });
   state.flipped=l.side==="black";
   paintEvaluation(liveValue,state.flipped);
   render();
@@ -1553,7 +1484,6 @@ async function playMove(uci) {
       state.review = null;
       render();
     }
-    if (state.playing) await computerReply();
   } finally {
     state.movePending = false;
   }
@@ -1582,11 +1512,7 @@ async function clickSquare(s, from = null) {
     render();
     return;
   }
-  if (
-    (state.playing && b.turn !== state.computerSide) ||
-    (state.puzzleDone && state.exercise)
-  )
-    return;
+  if (state.puzzleDone && state.exercise) return;
   const start = from || state.selected,
     opts = start ? (b.legal || []).filter((u) => u.startsWith(start + s)) : [];
   if (opts.length > 1) {
@@ -1620,10 +1546,9 @@ async function clickSquare(s, from = null) {
   render();
 }
 async function position(path) {
-  state.playing = false;
   await boardLoad({ pgn: state.pgn, path }, {keepJob: state.jobKind === "review" && !!state.job});
 }
-async function runJob(kind, forComputer = false) {
+async function runJob(kind) {
   if (!state.board) return;
   if (kind === "analysis" && state.board.ended) {
     toast(state.board.status);
@@ -1694,12 +1619,6 @@ async function runJob(kind, forComputer = false) {
       state.analysis = result;
       state.analysisFen = b.fen;
       state.tab = "engine";
-      if (forComputer && state.playing && result.lines?.[0]?.uci) {
-        await boardLoad(
-          { pgn: state.pgn, path: b.path, move: result.lines[0].uci },
-          { keepJob: true },
-        );
-      }
     }
     render();
   } catch (e) {
@@ -1707,17 +1626,8 @@ async function runJob(kind, forComputer = false) {
     pendingMoves = [];
     state.error = e.message;
     state.job = null;
-    state.playing = false;
     render();
   }
-}
-async function computerReply() {
-  if (
-    state.playing &&
-    state.board?.legal.length &&
-    state.board.turn !== state.computerSide
-  )
-    await runJob("analysis", true);
 }
 function gameTitle(h) {
   return h?.White && h.White !== "?" && h.Black && h.Black !== "?"
@@ -1795,7 +1705,7 @@ async function submitImport() {
     if (/^[prnbqkPRNBQK1-8]+\//.test(value)) {
       const b = await boardLoad({ fen: value }, { reset: true });
       if (!b) return;
-      state.page = "free";
+      state.page = "review";
       state.exercise = null;
       state.lesson = null;
       closeDialog();
@@ -1993,7 +1903,7 @@ async function openFen(fen) {
     await boardLoad({ fen }, { reset: true });
     state.exercise = null;
     state.lesson = null;
-    state.page = "free";
+    state.page = "review";
     closeDialog();
     render();
   } catch (e) {
@@ -2117,17 +2027,6 @@ async function doAction(k) {
     case "review-all":
       return runJob("review");
     case "stop":
-      state.playing = false;
-      return stopJob();
-    case "new-game": {
-      await boardLoad({}, { reset: true });
-      state.playing = true;
-      state.flipped = state.computerSide === "b";
-      render();
-      return computerReply();
-    }
-    case "end-game":
-      state.playing = false;
       return stopJob();
     case "comment":
       await boardLoad({
@@ -2137,14 +2036,6 @@ async function doAction(k) {
       });
       toast("Комментарий добавлен в PGN");
       break;
-    case "opera":
-      state.page = "review";
-      state.exercise = null;
-      state.lesson = null;
-      return boardLoad(
-        { pgn: OPERA, path: Array(13).fill(0) },
-        { reset: true },
-      );
     case "retry":
       return openExercise(state.exercise.id, state.exercise.kind === "repair");
     case "back-learning":
@@ -2223,7 +2114,7 @@ async function clicks(event) {
   if (d.eco !== undefined) {
     const o = document.querySelector("#eco-results")._items[Number(d.eco)];
     if (o) {
-      state.page = "free";
+      state.page = "review";
       const temp = await boardLoad({ pgn: o.pgn }, { reset: true });
       if (temp) await position(temp.mainline.at(-1)?.path || []);
     }
@@ -2253,7 +2144,7 @@ function legalTargets(board, square) {
 installBoardDrag(
   sq => {
     if (matePreview || alternative || state.annotations || state.movePending ||
-        (state.playing && state.board?.turn !== state.computerSide) || (state.puzzleDone && state.exercise)) return;
+        (state.puzzleDone && state.exercise)) return;
     return legalTargets(state.board, sq);
   },
   (to,from)=>clickSquare(to,from).catch(showError)
@@ -2321,11 +2212,6 @@ document.addEventListener("change", async (e) => {
         throw Error("Файл превышает 8 МБ.");
       document.querySelector("#import-text").value = await a.files[0].text();
     }
-    if (a.id === "computer-color") {
-      state.computerSide = a.value;
-      state.playing = false;
-      await stopJob();
-    }
     if (a.id === "mode" && a.value !== "custom") {
       document.querySelector("#depth").value = {
         quick: 8,
@@ -2372,7 +2258,7 @@ async function boot() {
   }
 }
 async function openInitialFen(fen) {
-  state.page = "free";
+  state.page = "review";
   await boardLoad({ fen }, { reset: true });
 }
 boot().catch(showError);

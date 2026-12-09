@@ -29,7 +29,11 @@ def _item(name: str, item_id: str) -> dict[str, Any]:
 def lesson(item_id: str) -> dict[str, Any]:
     if item_id.startswith("study-"):
         chapter = _item("study-chapters.json", item_id)
-        return {**chapter, "summary": chapter["plan"], "questions": [], "goals": []}
+        game = chess.pgn.read_game(io.StringIO(chapter["pgn"]))
+        split = len(list(game.mainline_moves()))
+        pgn = chapter["pgn"].removesuffix("*").rstrip() + " " + chapter.get("continuation", "") + " *"
+        return {**chapter, "summary": chapter["plan"], "questions": [], "goals": [],
+                "pgn": pgn, "continuationStart": split}
     info = _item("lessons.json", item_id)
     return {**info, "pgn": (CONTENT / "lessons" / f"{item_id}.pgn").read_text(encoding="utf-8")}
 
@@ -82,7 +86,7 @@ def study_catalog():
             if match and match["exact"]:
                 name = match["name"]
         chapter = {k: row[k] for k in ("id", "title", "group", "study", "side", "eco")}
-        chapters.append({**chapter, "english": name, "moves": game.board().variation_san(game.mainline_moves())})
+        chapters.append({**chapter, "english": row.get("english", name), "moves": game.board().variation_san(game.mainline_moves())})
     return chapters
 
 

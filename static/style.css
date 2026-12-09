@@ -1072,3 +1072,93 @@ a.choice {
   .study-tabs button { padding: .5rem; font-size: .9rem }
   .study-tools { padding: .6rem }
 }
+
+.brand { text-align:left; padding:0 }
+.board-view {
+  --bg:#191918;
+  --panel:#222221;
+  --panel2:#292a28;
+  --rail:#20201f;
+  --mint:#46d6a4;
+  --line:#393b37;
+  background:var(--bg);
+}
+.board-view .side {
+  min-width:0;
+  display:grid;
+  grid-template-rows:auto minmax(0,1fr) auto;
+  border:1px solid var(--line);
+  border-radius:14px;
+  background:var(--panel);
+}
+.board-actions, .board-controls {
+  padding:9px;
+  display:flex;
+  flex-wrap:wrap;
+  gap:6px;
+}
+.board-actions { border-bottom:1px solid var(--line) }
+.board-actions button { flex:auto; padding:7px; font-size:.83rem }
+.board-controls { border-top:1px solid var(--line) }
+.board-controls .toolbar { width:100%; border:0; margin:0; padding:0; flex-wrap:wrap }
+.board-controls .toolbar small { display:none }
+.side-body { min-width:0; padding:12px; overflow-wrap:anywhere }
+.side-body .panel { border:0; border-radius:0; margin:12px 0 0; border-top:1px solid var(--line) }
+.side-body .panel-body, .side-body .panel-top { padding:12px 2px }
+.side-body h1 { font:700 1.18rem/1.35 system-ui; margin:0 0 10px }
+.side-body .live-caption { margin:0 0 6px }
+.side-body .opening { font-size:1.12rem!important }
+.side-body .engine-actions { flex-wrap:wrap }
+.side-body .engine-actions button { flex:auto }
+.study-line h2 { font:650 1rem system-ui; margin:14px 0 10px }
+.study-line p { font-size:.92rem; line-height:1.5 }
+.study-line .chips { gap:6px; flex-wrap:wrap }
+.study-line [aria-current=step] { background:var(--mint); color:#10251c }
+.board-view .player { height:40px; padding-left:18px }
+.player strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.player b { margin-left:auto }
+@media (min-width: 761px) {
+  .board-view .content { max-width:none; padding:10px 14px }
+  .board-view .workspace {
+    --height:calc(100dvh - 20px);
+    height:var(--height);
+    grid-template-columns:minmax(0,calc(var(--height) - 61px)) clamp(360px,26vw,440px);
+    gap:clamp(12px,1.25vw,24px);
+    justify-content:center;
+    align-items:center;
+  }
+  .board-view .side { height:100%; min-height:0 }
+  .side-body { overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin }
+  .board-view .boardwrap { gap:7px }
+  .board-view .eval { width:12px }
+}
+@media (min-width:851px) {
+  .board-view .top { display:none }
+  .board-view .rail { padding-top:16px }
+  .board-view .group { margin:14px 0 }
+}
+@media (min-width:761px) and (max-width:850px) {
+  .board-view .workspace { --height:calc(100dvh - 67px) }
+}
+@media (max-width:760px) {
+  .board-view .workspace { grid-template-columns:minmax(0,1fr); gap:8px }
+  .board-view .content { padding:6px 10px }
+  .board-controls { grid-row:1; border-bottom:1px solid var(--line) }
+  .board-view .side { grid-template-rows:auto auto auto }
+  .board-view .player { height:34px }
+}
+@media (max-width:760px) and (min-height:600px) {
+  .board-view .workspace {
+    height:calc(100dvh - 59px);
+    grid-template-rows:auto minmax(0,1fr);
+  }
+  .board-view .stage { width:min(100%,calc(100dvh - 395px)); margin:auto }
+  .board-view .side { height:100%; min-height:0; grid-template-rows:auto auto minmax(0,1fr) }
+  .side-body { overflow-y:auto; overscroll-behavior:contain }
+}
+@media (min-width:761px) {
+  .content:has(> .study-catalog) { padding-block:12px }
+  .study-catalog { display:flex; flex-direction:column; height:calc(100dvh - 78px); margin:0 auto }
+  .study-catalog h1 { font-size:clamp(1.8rem,4vh,3rem); margin:8px 0 16px }
+  .study-catalog .study-list { overflow:auto; scrollbar-width:thin; min-height:0 }
+}
