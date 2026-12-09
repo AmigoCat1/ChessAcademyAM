@@ -6,7 +6,6 @@ export const locales = {
     free: "Свободный анализ",
     academy: "Академия дебютов",
     explorer: "Энциклопедия дебютов",
-    repertoire: "Тренажёр репертуара",
     computer: "Игра с компьютером",
     games: "Мои партии",
     stats: "Статистика",
