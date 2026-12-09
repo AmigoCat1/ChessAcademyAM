@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 import gzip
+import io
 import json
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 import chess
+import chess.pgn
 
 CONTENT = Path(__file__).resolve().parent / "content"
 
@@ -67,10 +69,26 @@ def check(item_id: str, uci: str) -> dict[str, Any]:
     return {"correct": correct, "accepted": list(accepted), "explanation": accepted[move.uci()] if correct else wrong_answer(board, move, item, accepted)}
 
 
+@lru_cache(maxsize=1)
+def study_catalog():
+    chapters = []
+    for row in _data("study-chapters.json"):
+        game = chess.pgn.read_game(io.StringIO(row["pgn"]))
+        board = game.board()
+        name = ""
+        for move in game.mainline_moves():
+            board.push(move)
+            match = opening(board)
+            if match and match["exact"]:
+                name = match["name"]
+        chapter = {k: row[k] for k in ("id", "title", "group", "study", "side", "eco")}
+        chapters.append({**chapter, "english": name, "moves": game.board().variation_san(game.mainline_moves())})
+    return chapters
+
+
 def catalog() -> dict[str, Any]:
     return {"sections": _data("curriculum.json"), "lessons": _data("lessons.json"),
-            "studies": [{k: row[k] for k in ("id", "title", "group", "study", "side")}
-                        for row in _data("study-chapters.json")],
+            "studies": study_catalog(),
             "exercises": [exercise(row["id"]) for row in _data("exercises.json")]}
 
 

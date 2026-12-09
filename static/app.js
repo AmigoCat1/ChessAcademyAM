@@ -168,7 +168,6 @@ const ICON = {
   free: "M3 3h18v18H3z M9 3v18 M15 3v18 M3 9h18 M3 15h18",
   academy: "m2 9 10-5 10 5-10 5z M6 12v5q6 5 12 0v-5 M21 10v6",
   explorer: "M4 4q5-1 8 2 3-3 8-2v15q-5-1-8 2-3-3-8-2z M12 6v15",
-  repertoire: "M5 5v13h13 M5 10h9 M15 6l4 4-4 4",
   tactics: "m14 2-10 12h7l-1 8 10-13h-7z",
   mate: "M4 19h16 M6 16l-2-9 5 4 3-7 3 7 5-4-2 9z",
   endgame: "M5 21h14 M8 17h8 M10 16v-4l-2-3q0-4 4-4t4 4l-2 3v4",
@@ -215,7 +214,7 @@ const OPERA =
   '[Event "Парижская опера"]\n[Site "Париж"]\n[Date "1858.??.??"]\n[White "Пол Морфи"]\n[Black "Герцог Брауншвейгский и граф Изуар"]\n[Result "1-0"]\n\n1. e4 e5 2. Nf3 d6 3. d4 Bg4 4. dxe5 Bxf3 5. Qxf3 dxe5 6. Bc4 Nf6 7. Qb3 Qe7 8. Nc3 c6 9. Bg5 b5 10. Nxb5 cxb5 11. Bxb5+ Nbd7 12. O-O-O Rd8 13. Rxd7 Rxd7 14. Rd1 Qe6 15. Bxd7+ Nxd7 16. Qb8+ Nxb8 17. Rd8# 1-0';
 const groups = [
   ["Студия", ["home", "review", "free", "computer"]],
-  ["Обучение", ["academy", "explorer", "repertoire"]],
+  ["Обучение", ["academy", "explorer"]],
   ["Личное", ["games", "stats", "coach", "settings"]],
 ];
 const labels = {
@@ -1011,7 +1010,7 @@ function homePage() {
     card(
       null,
       "Академия дебютов",
-      "Варианты с комментариями и проверкой знаний.",
+      "Поиск дебютов и разбор вариантов на доске.",
       "academy",
       'data-page="academy"',
     ) +
@@ -1260,127 +1259,83 @@ function learningPage() {
       (state.board?.fen ? "?fen=" + encodeURIComponent(state.board.fen) : "") +
       '">Открыть дерево позиций</a></div><label class="field">Найти дебют<input id="eco-query" placeholder="Например, B01 или Скандинавская"></label><div id="eco-results" class="scroll-list"></div></section>'
     );
-  if (state.page === "academy") {
-    return (
-      heading(
-        names.academy,
-        "Изучайте варианты на доске и проверяйте свой план.",
-      ) +
-      studyCatalog(e.studies || []) +
-      '<h2 class="subhead">Уроки с заданиями</h2>' +
-      '<div class="grid">' +
-      e.lessons
-        .map((l) =>
-          card(
-            null,
-            l.title,
-            l.summary +
-              (l.questions?.length
-                ? " · Освоено " +
-                  l.questions.filter((id) => state.progressMap[id]?.correct > 0)
-                    .length +
-                  " из " +
-                  l.questions.length
-                : ""),
-            "academy",
-            'data-lesson="' + esc(l.id) + '"',
-          ),
-        )
-        .join("") +
-      '</div><h2 class="subhead">Программа курса</h2><div class="card">' +
-      e.sections
-        .map(
-          (s, i) =>
-            '<details><summary class="section-toggle">' +
-            esc(s.title) +
-            "</summary>" +
-            s.chapters
-              .map(
-                (c) =>
-                  '<div class="engine-line">' +
-                  esc(c.title) +
-                  '<div class="chips">' +
-                  ((c.lessonIds || [])
-                    .map(
-                      (id) =>
-                        '<button class="choice" data-lesson="' +
-                        esc(id) +
-                        '">' +
-                        esc(e.lessons.find((l) => l.id === id)?.title || id) +
-                        "</button>",
-                    )
-                    .join("") ||
-                    '<small class="muted">Глава в плане курса</small>') +
-                  "</div></div>",
-              )
-              .join("") +
-            "</details>",
-        )
-        .join("") +
-      "</div>"
-    );
-  }
-  return heading(names.repertoire) + studyCatalog(e.studies || []);
+  return studyCatalog(e.studies || []);
 }
-let studyGroup = "1.e4 e5", selectedStudy = "";
-function studyCatalog(chapters) {
-  if (!chapters.length) return "";
-  const groups = [...new Set(chapters.map(c => c.group))];
-  const subset = chapters.filter(c => c.group === studyGroup);
-  let completed = {};
-  try { completed = JSON.parse(localStorage.getItem("chess-academy:repertoire:1"))?.completed || {}; } catch {}
-  const buttons = groups.map(group => '<button class="choice" data-study-group="'+esc(group)+'" aria-pressed="'+(group===studyGroup)+'">'+esc(group)+' <small>'+chapters.filter(c=>c.group===group).length+'</small></button>').join("");
-  const studies = [...new Set(subset.map(c => c.study))];
-  const sections = studies.map((study, index) => {
-    const items=subset.filter(c=>c.study===study);
-    return '<details '+((studies.includes(selectedStudy)?study===selectedStudy:index===0)?'open':'')+'><summary>'+ (items[0].side==="black"?"⚫ За чёрных":"⚪ За белых")+' · '+esc(study)+' <small>'+items.length+'</small></summary><ol>'+
-      items.map(c => {
-        const practice = state.page === "repertoire" ? "" :
-          '<a class="choice" href="/repertoire.html?chapter='+encodeURIComponent(c.id)+'">Тренировать</a>';
-        return '<li><button data-lesson="'+esc(c.id)+'">'+esc(c.title)+(completed[c.id]?' ✓':'')+'</button>'+practice+'</li>';
-      }).join("")+'</ol></details>';
-  }).join("");
-  return '<section class="card study-catalog"><h2>Дебютные студии</h2><div class="chips">'+buttons+'</div><div class="study-list">'+sections+'</div></section>';
-}
-function studyForks(lesson) {
-  if (!lesson.forks?.length) return "";
-  const choices=lesson.forks.map((fork,index)=>{
-    const current=eqPath(state.board?.path || [], fork.path);
-    const training="/repertoire.html?chapter="+encodeURIComponent(lesson.id)+"&fork="+index;
-    return '<article><button class="choice" data-path="'+fork.path.join(",")+'" aria-pressed="'+current+'">'+esc(fork.move)+'</button> '+esc(fork.why)+
-      '<p><button class="choice" data-path="'+[...fork.path,0].join(",")+'">'+esc(fork.reply)+'</button> '+esc(fork.plan)+'</p>'+
-      '<a class="choice" href="'+training+'">Сыграть ответ самому</a></article>';
-  }).join("");
-  return '<section class="panel fork-panel"><div class="panel-top"><h2>Что меняет ответ соперника?</h2></div><div class="panel-body">'+choices+'</div></section>';
-}
-function lessonPanel() {
-  const l = state.lesson;
-  const moveExplanation = state.board?.lastMove ? '<section class="panel tutor-panel"><div class="panel-top"><h2>Зачем сыграно '+esc(state.board.history.at(-1).san)+'?</h2></div><div class="panel-body"><p>'+esc(state.board.comment || state.board.purpose)+'</p>'+gradeBox()+'</div></section>' : '';
-  if (state.page === "repertoire") return moveExplanation;
-  return (
-    studyForks(l) + moveExplanation +
-    '<div class="panel"><div class="panel-top"><span class="tag">' +
-    esc(l.eco || "Урок") +
-    '</span><h2 style="margin-top:7px">План игры</h2></div><div class="panel-body"><p class="explain">' +
-    esc(l.plan) +
-    '</p><ul class="explain">' +
-    (l.goals || []).map((s) => "<li>" + esc(s) + "</li>").join("") +
-    "</ul>" +
 
-    '<div class="chips">' +
-    (l.group ? '<a class="choice" href="/repertoire.html?chapter='+encodeURIComponent(l.id)+'">Тренировать главу</a><button class="choice" data-page="academy">К главам</button>' : "") +
-    (l.questions || [])
-      .map(
-        (id, i) =>
-          '<button class="choice" data-exercise="' +
-          esc(id) +
-          '">Задание ' +
-          (i + 1) +
-          "</button>",
-      )
-      .join("") +
-    "</div></div></div>"
-  );
+let studyGroup = "Все", selectedStudy = "", studyQuery = "";
+const progressKey = "chess-academy:chapter:";
+function studyStatus(id) {
+  try {
+    const saved = localStorage.getItem(progressKey + id);
+    if (saved !== null) return saved;
+    const old = JSON.parse(localStorage.getItem("chess-academy:repertoire:1"));
+    return old?.completed?.[id] ? "learned" : "";
+  } catch {
+    return "";
+  }
+}
+
+function statusControl(chapter) {
+  const status = studyStatus(chapter.id);
+  return `<select class="chapter-status" data-status="${esc(chapter.id)}" aria-label="Прогресс — ${esc(chapter.title)}">
+    <option value="">Отметить</option>
+    <option value="read" ${status === "read" ? "selected" : ""}>✓ Прочитал</option>
+    <option value="learned" ${status === "learned" ? "selected" : ""}>✓ Выучил</option>
+  </select>`;
+}
+
+function normalizeSearch(text) {
+  return text.toLowerCase().replaceAll("ё","е").replaceAll("scotsh","scotch")
+    .normalize("NFD").replace(/\p{M}/gu, "").replace(/[.’']/g, "").replace(/\s+/g," ").trim();
+}
+
+function studyResults(chapters) {
+  const query = normalizeSearch(studyQuery).replaceAll(" ", "");
+  const sections = new Map();
+  for (const c of chapters) {
+    if (studyGroup !== "Все" && studyGroup !== c.group) continue;
+    const index = normalizeSearch([c.title, c.english, c.eco, c.group, c.study, c.moves].join(" "));
+    const matches = /^[a-e][0-9]{2}$/.test(query)
+      ? c.eco.toLowerCase() === query
+      : index.replaceAll(" ", "").includes(query) ||
+        normalizeSearch(c.moves.replace(/\d+\./g, "")).replaceAll(" ", "").includes(query);
+    if (!matches) continue;
+    const key = [c.group, c.side === "black" ? "За чёрных" : "За белых", c.study].join(" · ");
+    if (!sections.has(key)) sections.set(key, []);
+    sections.get(key).push(c);
+  }
+  if (!sections.size) return '<p class="muted">Ничего не найдено. Попробуйте другое название или выберите «Все».</p>';
+  return [...sections].map(([name, items], i) => {
+    const expand = studyQuery.trim() || (selectedStudy ? items[0].study === selectedStudy : i === 0);
+    return `<details ${expand ? "open" : ""}><summary>${esc(name)} <small>${items.length}</small></summary>
+      <ol>${items.map(c => `<li>
+        <button data-lesson="${esc(c.id)}">${esc(c.title)} <span>(${esc(c.english)})</span>
+        <small>${esc(c.eco)} · ${esc(c.moves)}</small></button>
+        ${statusControl(c)}</li>`).join("")}</ol></details>`;
+  }).join("");
+}
+
+function studyCatalog(chapters) {
+  const groups = ["Все", ...new Set(chapters.map(c => c.group))];
+  return `<section class="study-catalog">
+    <h1>Академия дебютов</h1>
+    <div class="study-tools">
+      <div class="study-tabs">${groups.map(group => `<button data-study-group="${esc(group)}"
+        aria-pressed="${group === studyGroup}">${esc(group)}</button>`).join("")}</div>
+      <input type="search" id="study-search" value="${esc(studyQuery)}" aria-label="Поиск дебюта"
+        placeholder="Название, код ECO или ходы">
+    </div>
+    <div class="study-list">${studyResults(chapters)}</div>
+  </section>`;
+}
+
+function lessonPanel() {
+  const board = state.board;
+  const mark = statusControl(state.lesson);
+  if (!board?.lastMove) return mark;
+  return mark + '<section class="panel tutor-panel"><div class="panel-top"><h2>Зачем сыграно ' +
+    esc(board.history.at(-1).san) + '?</h2></div><div class="panel-body"><p>' +
+    esc(board.comment || board.purpose) + '</p>' + gradeBox() + '</div></section>';
 }
 function exercisePanel() {
   return (
@@ -1534,8 +1489,9 @@ async function openLesson(id) {
   await stopJob(false);
   const l = await api("lesson?id=" + encodeURIComponent(id));
   state.exercise = null;
-  state.lesson = l;
-  if(l.group){studyGroup=l.group;selectedStudy=l.study;}
+  const chapter = state.education.studies.find(c => c.id === id);
+  state.lesson = chapter?.english ? {...l, title:l.title + " (" + chapter.english + ")"} : l;
+  if (l.group) selectedStudy = l.study;
   await boardLoad({ pgn: l.pgn, path: Array(l.startPly || 0).fill(0) }, { reset: true });
   state.flipped=l.side==="black";
   paintEvaluation(liveValue,state.flipped);
@@ -2324,6 +2280,10 @@ document.addEventListener("keydown", (e) => {
 let searchTimer;
 document.addEventListener("input", (e) => {
   const a = e.target;
+  if (a.id === "study-search") {
+    studyQuery = a.value;
+    document.querySelector(".study-list").innerHTML = studyResults(state.education.studies);
+  }
   if (a.id === "games-filter") {
     state.filter = a.value;
     document.querySelector("#game-list").innerHTML = gamesList();
@@ -2340,6 +2300,15 @@ document.addEventListener("input", (e) => {
 document.addEventListener("change", async (e) => {
   const a = e.target;
   try {
+    if (a.dataset.status) {
+      try {
+        localStorage.setItem(progressKey + a.dataset.status, a.value);
+      } catch {
+        a.value = studyStatus(a.dataset.status);
+        toast("Браузер не разрешил сохранить отметку");
+      }
+      return;
+    }
     if(a.id==="review-model"){
       resetReviewView();automatic.set(state.board,state.settings);
       state.settings.model=a.value;
