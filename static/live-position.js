@@ -1,3 +1,4 @@
+import {advantage} from './report-model.js';
 import {analyzeInWorker} from './worker-engine.js';
 
 export function displayEvaluation(board,line,error) {
@@ -5,11 +6,11 @@ export function displayEvaluation(board,line,error) {
     const white=board.status.endsWith('1-0'), black=board.status.endsWith('0-1');
     return {white: white?100:black?0:50, text:board.status};
   }
-  if (!line) return {white:null,text:error||'Stockfish считает…'};
+  if (advantage(line)==null) return {white:null,text:error||'Stockfish считает…'};
   const cp=line.cp, mate=line.mate;
   const text=mate!=null?'Возможен мат за '+Math.abs(mate)+' · '+(mate>0?'белые':'чёрные'):
     (cp>0?'+':'')+(cp/100).toFixed(2)+' · '+(cp===0?'равенство':cp>0?'в пользу белых':'в пользу чёрных');
-  return {white:mate!=null?(mate>0?100:0):50+49*Math.tanh(cp/450),text,move:line.san || line.uci?.replace(/^([a-h][1-8])([a-h][1-8])([qrbn]?)$/,'$1–$2$3')};
+  return {white:50+50*advantage(line),text,move:line.san || line.uci?.replace(/^([a-h][1-8])([a-h][1-8])([qrbn]?)$/,'$1–$2$3')};
 }
 
 async function serverLine(board,settings,signal){

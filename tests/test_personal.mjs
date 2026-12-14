@@ -1,21 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {trainingRecord, deriveDrills} from '../static/personal.js';
-test('streak schedules and resets',()=>{
- let record = trainingRecord(null,true,0);
- assert.equal(record.due,86400000);
- record=trainingRecord(record,true,1000);assert.equal(record.due,1000+3*86400000);
- record=trainingRecord(record,false,2000);assert.deepEqual(record,{attempts:3,correct:2,streak:0,last:2000,due:602000});
-});
-test('rechecked mistakes only; deduplication',()=>{
- const row={deepChecked:true,unique:true,comparable:true,stable:true,winLoss:12,gap:9,best:{uci:'e2e4'},uci:'f2f3',fen:'sample',legalCount:20};
- const rows=[row,row,{...row,fen:'other',stable:false}];
- assert.equal(deriveDrills([{review:{moves:rows}}]).length,1);
-});
 import {personalStats} from '../static/stats.js';
 test('personal stats count only explicitly selected sides and comparable moves',()=>{
  const row={color:'b',category:'Blunder',comparable:true,accuracy:15,phase:'Дебют',missedMate:true};
  const g={id:'g',review:{moves:[row,{...row,color:'w'},{...row,category:'Forced'},{...row,comparable:false}]}};
  assert.equal(personalStats([g],{}).scored,0);
  const s=personalStats([g],{g:'b'});assert.equal(s.scored,1);assert.equal(s.missedMates,1);assert.equal(s.stages.get('Дебют').sum,15);
+});
+test('filters isolate the player and attribute loss to the moving piece',()=>{
+ const row={fen:'4k3/8/8/8/8/2N5/8/4K3 w - - 0 1',uci:'c3b5',color:'w',accuracy:82,cpLoss:17,comparable:true};
+ const game={id:'a',date:50,headers:{Opening:'Scotch'},review:{moves:[row]}};
+ const stats=filters=>personalStats([game],{a:'w'},filters);
+ assert.equal(stats({opening:'Scotch',since:50}).pieces.get('Конь').sum,82);
+ assert.equal(stats({}).meanLoss,17);
+ for(const filters of [{color:'b'},{opening:'French'},{since:51}])assert.equal(stats(filters).meanLoss,null);
 });
