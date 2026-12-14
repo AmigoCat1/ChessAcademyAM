@@ -5,14 +5,12 @@ const automatic=livePosition(value=>paintEvaluation(value,run?.side==='b'));
 const grader=tutor(text=>el('move-grade').textContent=text);
 window.addEventListener('pagehide',()=>{automatic.stop();grader.stop()});
 import {piece} from "./pieces.js";
-import {trainingRecord} from "./personal.js";
 import {acceptAlternative, chooseOpponent, opponentMode} from "./repertoire-logic.js";
 
 const el = id => document.getElementById(id);
 const key = "chess-academy:repertoire:1";
 const read = () => {try {return JSON.parse(localStorage.getItem(key)) || {}} catch {return {}}};
 const store = read();
-store.problems ||= {};
 store.completed ||= {};
 const save = () => {try {localStorage.setItem(key, JSON.stringify(store))} catch {el("prompt").textContent = "Хранилище браузера недоступно. Прогресс сохранится до закрытия страницы."}};
 const pieces = {k:"король", q:"ферзь", r:"ладья", b:"слон", n:"конь", p:"пешка"};
@@ -86,7 +84,6 @@ function render() {
 function controls() {
   for(const id of ["new","lesson","mode"])el(id).disabled=busy;
   el("hint").disabled=busy||!board||run.done;
-  el("retry").disabled=busy||!Object.values(store.problems).some(p=>!p.solved||p.record.due<=Date.now());
 }
 async function lock(operation) {
   if(busy)return;
@@ -97,7 +94,7 @@ async function lock(operation) {
 function complete() {
   if(!run.done) {
     run.done=true;
-    if(!run.retryKey && run.forkIndex==null)store.completed[run.id]=(store.completed[run.id]||0)+1;
+    if(run.forkIndex==null)store.completed[run.id]=(store.completed[run.id]||0)+1;
     save();render();
   }
 }
@@ -123,13 +120,6 @@ async function opponent() {
   update(next);
   if(board.ended || (!run.offbook && !board.variations.length))complete();
 }
-function recordProblem() {
-  const id=run.id+":"+board.fen;
-  const prev=store.problems[id];
-  store.problems[id]={snapshot:{...run,retryKey:id,steps:0,target:1,done:false,note:"Повторите решение в этой позиции."},
-    record:trainingRecord(prev?.record,false),solved:false};
-  save();
-}
 async function play(uci) {
   const known=!run.offbook && board.variations.some(move=>move.uci===uci);
   let feedback="";
@@ -143,7 +133,6 @@ async function play(uci) {
       if (!row.comparable) {
         run.note="Линии достигли разной глубины: оценить ответ не удалось. Попробуйте учебное продолжение.";
       } else {
-        recordProblem();
         grader.stop();el("move-grade").textContent=tutorText(row);run.note="Попробуйте ещё раз. "+(row.brief || row.explanation.split("\n")[0]);
       }
       save();render();return;
@@ -156,10 +145,6 @@ async function play(uci) {
   if(!known)run.offbook=true;
   run.steps++;
   run.note=feedback || "Продолжение урока: "+next.history.at(-1).san+". "+(next.comment || next.purpose);
-  if(run.retryKey) {
-    const problem=store.problems[run.retryKey];
-    if(problem){problem.solved=true;problem.record=trainingRecord(problem.record,true)}
-  }
   update(next);
   await opponent();
 }
@@ -200,14 +185,6 @@ async function start(forkIndex=null) {
 el("new").onclick=()=>lock(()=>start(run?.forkIndex));
 el("lesson").onchange=()=>lock(start);
 el("mode").onchange=()=>lock(()=>start(run?.forkIndex));
-el("retry").onclick=()=>lock(async()=>{
-  const problem=Object.values(store.problems).filter(p=>!p.solved||p.record.due<=Date.now()).sort((a,b)=>a.record.due-b.record.due)[0];
-  if(!problem)return;
-  grader.stop();el("move-grade").textContent="";
-  const snapshot={...problem.snapshot};
-  const next=await api("/api/board",{pgn:snapshot.pgn,path:snapshot.path});
-  run=snapshot;el("lesson").value=run.id;el("mode").value=run.mode;update(next);
-});
 el("hint").onclick=()=>lock(async()=>{
   if(!run.offbook && board.variations.length) {
     const next=await api("/api/board",{...boardPayload(),path:board.variations[0].path});

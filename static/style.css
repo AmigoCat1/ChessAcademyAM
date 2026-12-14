@@ -1167,3 +1167,5 @@ a.choice {
 .chapter-tool[aria-pressed=true] { color:var(--mint); background:var(--panel2) }
 .chapter-tool b { position:absolute; right:1px; bottom:-1px; font-size:12px; background:var(--panel); border-radius:100% }
 #chapter-note { display:block; width:100%; margin-bottom:12px }
+
+.report-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:1rem}.report-grid h2{font-size:1.4rem}#player-stats section{margin:1.3rem 0}.report-grid>article{border:1px solid var(--line);background:var(--panel);padding:1.1rem;border-radius:.8rem}.report-grid li{margin:.45rem 0}.report-game{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.5rem;padding:.6rem 0;border-top:1px solid var(--line)}#player-stats table{font-size:.92rem}#player-stats .history{overflow-x:auto}

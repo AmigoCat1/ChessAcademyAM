@@ -144,7 +144,7 @@ def move_facts(before: chess.Board, move: chess.Move) -> list[Fact]:
     attacked_before = targets(before, origin, side)
     opposing = {sq for sq in attacked if after.color_at(sq) == (not side)}
     main_targets = {sq for sq in opposing if after.piece_type_at(sq) in
-                    {chess.KING, chess.QUEEN, chess.ROOK}}
+                    {chess.KING, chess.QUEEN, chess.ROOK, chess.BISHOP, chess.KNIGHT}}
     if len(main_targets) >= 2 and (main_targets - attacked_before):
         detail = ", ".join(describe_piece(after, sq) for sq in sorted(main_targets))
         facts.append(Fact("fork", f"Двойное нападение с {name}. Под ударом {detail}."))
@@ -270,6 +270,11 @@ def line_comment(board: chess.Board, line: Mapping, expected: chess.Move, altern
         comment += f"Вариант: {board.variation_san(moves)}."
     else:
         return None
+    if len(moves) >= 2 and moves[1].to_square == expected.to_square:
+        after = board.copy(stack=False)
+        after.push(expected)
+        if after.is_capture(moves[1]) and VALUE[board.piece_type_at(expected.from_square)] > 1:
+            comment += f" В показанной линии соперник забирает фигуру на {chess.square_name(expected.to_square)}."
     if final.is_checkmate():
         comment += " В конце этого варианта на доске мат."
     elif (delta := balance(final, board.turn) - balance(board, board.turn)):
@@ -304,11 +309,13 @@ def short_comment(board, move):
     if after.is_stalemate():
         return "Пат. Шаха нет, а ходов у соперника больше нет."
     if board.is_castling(move):
-        return "Король уходит из центра, а ладья выходит ближе к игре."
+        return f"Рокировка. Король переходит на {dest}, ладья занимает поле рядом с ним."
     for fact in facts:
         if fact.motif in {"fork","pin","skewer","promotion","en_passant","double_check","discovered_check","discovered_attack"}:
             return fact.text
     if board.is_capture(move):
+        if board.is_en_passant(move):
+            return f"Пешка берёт на проходе и переходит на {dest}."
         victim = board.piece_type_at(move.to_square)
         return f"{name} берёт на {dest}. Соперник теряет фигуру на этом поле." if victim != chess.PAWN else f"{name} берёт пешку на {dest}."
     if after.is_check():

@@ -1,5 +1,6 @@
+import {mountStats} from './progress.js';
 import {installBoardDrag} from './board-drag.js';
-import {kind,notation,clockAt} from './report-model.js';
+import {kind,notation,clockAt,score} from './report-model.js';
 import {reportTable,graph,badge} from './report.js';
 import {livePosition, paintEvaluation, liveBar, liveLabel} from './live-position.js';
 import {tutor,tutorText} from './move-tutor.js';
@@ -20,7 +21,6 @@ function currentGrade(){
 const modelNames={chesscom:"Chess.com Style",lichess:"Lichess Style",academy:"Academy Advanced"};
 function modelChoice(){
   const active=state.settings.model || "chesscom";
-  if(state.review && !state.review.summaries)return '<p>Сохранён разбор старой версии. Нажми «Вся партия» для сравнения моделей.</p>';
   return '<label class="coach-model">Модель <select id="review-model">'+Object.entries(modelNames).map(([key,name])=>'<option value="'+key+'" '+(key===active?'selected':'')+'>'+name+'</option>').join("")+'</select></label>';
 }
 function projectReview(review){
@@ -94,11 +94,11 @@ async function inspectMate(plies){
 }
 function coachPanel(){
   const row=currentGrade(), moves=state.review?.moves, ply=state.board?.path.length || 0;
-  if(!row && !moves?.length)return modelChoice()+(state.board?.lastMove?gradeBox():"");
+  if(!row && !moves?.length)return (state.board?.lastMove?gradeBox():"");
   const line=alternative?row?.best:row?.played;
   const title=matePreview ? "Вариант мата · "+line.pv[matePreview.plies-1] : row ? (alternative?"Лучший ход · "+row.best.san:notation(row)+" · "+kind(row)[0]) : "Выбери ход для разбора";
   const last=mainPath() && ply===moves?.length;
-  return '<section class="panel rpanel"><div class="panel-body">'+modelChoice()+'<div class="between"><strong>'+
+  return '<section class="panel rpanel"><div class="panel-body"><div class="between"><strong>'+
     (row?badge(alternative?{category:"Best"}:row)+" ":"")+esc(title)+'</strong><b>'+esc(line?score(line):"")+'</b></div>'+mateNote(line,row?.color)+(row&&!matePreview?'<p class="coach-simple">'+esc(alternative?row.bestExplanation:shortText(row))+'</p>':'')+'<div class="actions coach-actions">'+
     (row?button("explain",explanationOpen?"Скрыть пояснение":"Объяснить","","choice"):"")+
     (row && row.best.uci!==row.uci?button("alternative",alternative?"К ходу партии":"Лучший","","choice"):"")+
@@ -172,7 +172,7 @@ const ICON = {
   endgame: "M5 21h14 M8 17h8 M10 16v-4l-2-3q0-4 4-4t4 4l-2 3v4",
   games: "M3 6h7l2 2h9v12H3z",
   stats: "M4 20h16 M7 16v-4 M12 16V5 M17 16V8",
-  coach: "M3 12a9 9 0 1 1 9 9 M12 12l6-7 M12 15a3 3 0 1 1 0-6",
+
   settings: "M4 7h9 M17 7h3 M4 17h3 M11 17h9 M13 4v6 M8 14v6",
   import: "M12 3v12m-5-5 5 5 5-5 M4 16v5h16v-5",
   export: "M12 16V4m-5 5 5-5 5 5 M4 16v5h16v-5",
@@ -212,8 +212,8 @@ const OPERA =
   '[Event "Парижская опера"]\n[Site "Париж"]\n[Date "1858.??.??"]\n[White "Пол Морфи"]\n[Black "Герцог Брауншвейгский и граф Изуар"]\n[Result "1-0"]\n\n1. e4 e5 2. Nf3 d6 3. d4 Bg4 4. dxe5 Bxf3 5. Qxf3 dxe5 6. Bc4 Nf6 7. Qb3 Qe7 8. Nc3 c6 9. Bg5 b5 10. Nxb5 cxb5 11. Bxb5+ Nbd7 12. O-O-O Rd8 13. Rxd7 Rxd7 14. Rd1 Qe6 15. Bxd7+ Nxd7 16. Qb8+ Nxb8 17. Rd8# 1-0';
 const groups = [
   ["Студия", ["review"]],
-  ["Обучение", ["academy", "explorer"]],
-  ["Личное", ["games", "stats", "coach", "settings"]],
+  ["Обучение", ["academy"]],
+  ["Личное", ["games", "stats", "settings", "about"]],
 ];
 const labels = {
   brilliant: "Блестящий ход",
@@ -425,6 +425,7 @@ function render() {
     '</div></header><div class="content">' +
     pageHTML() +
     "</div></main></div>";
+  if (state.page === "stats") mountStats(document.getElementById("player-stats"));
   paintEvaluation(liveValue,state.flipped);
   const side = document.querySelector(".side-body");
   if (side) side.scrollTop = scroll;
@@ -453,7 +454,8 @@ function pageHTML() {
   if (isBoardPage()) return workspace();
   if (state.page === "settings") return settingsPage();
   if (state.page === "games") return gamesPage();
-  if (state.page === "stats" || state.page === "coach") return statsPage();
+  if (state.page === "stats") return statsPage();
+  if (state.page === "about") return heading(names.about) + '<section class="card"><p>Chess Academy AI использует Stockfish для анализа партий. Партии, заметки и прогресс сохраняются в этом браузере.</p></section>';
   return learningPage();
 }
 function eqPath(a, b) {
@@ -470,14 +472,6 @@ function reviewedMove(index) {
 }
 function activeReview() {
   return mainPath() ? reviewedMove(state.board.path.length - 1) : null;
-}
-function score(line) {
-  if (!line) return "—";
-  if (line.mate != null)
-    return (line.mate < 0 ? "−" : "") + "M" + Math.abs(line.mate);
-  return line.cp == null
-    ? "—"
-    : (line.cp > 0 ? "+" : "") + (line.cp / 100).toFixed(2);
 }
 function bestForBoard() {
   if (state.analysisFen === state.board?.fen) return state.analysis?.lines?.[0];
@@ -1040,7 +1034,7 @@ function settingsPage() {
   return (
     heading(names.settings, "Параметры действуют для следующих вычислений.") +
     '<div class="grid"><section class="card"><h2>Вычисления</h2>' +
-    settingsFields() +
+    settingsFields() + '<details><summary>Расширенные настройки анализа</summary>' + modelChoice() + '</details>' +
     '</section><section class="card"><h2>Движок</h2><p>' +
     esc(state.engine?.name || "Stockfish") +
     "</p><p>" +
@@ -1049,11 +1043,8 @@ function settingsPage() {
   );
 }
 function statsPage() {
-  const personalLink =
-    '<a class="btn" href="/progress.html">Статистика по моим цветам</a>';
   const games = state.games.filter((g) => g.review),
     moves = games.flatMap((g) => g.review.moves || []),
-    drills = getDrills(),
     records = Object.values(state.progressMap);
   const hist = games
     .slice(0, 12)
@@ -1069,34 +1060,6 @@ function statsPage() {
         "</div></div>",
     )
     .join("");
-  if (state.page === "coach")
-    return (
-      heading(
-        names.coach,
-        "Позиции из сохранённых разборов и повторение учебных заданий.",
-        personalLink,
-      ) +
-      '<div class="grid">' +
-      (drills
-        .map((ex) =>
-          card(
-            null,
-            ex.title,
-            ex.prompt,
-            "coach",
-            'data-drill="' + esc(ex.id) + '"',
-          ),
-        )
-        .join("") ||
-        '<div class="card"><h2>Исправь свою ошибку</h2><p>Разберите и сохраните партию. Подходящие позиции появятся здесь после проверки вариантов.</p></div>') +
-      '</div><h2 class="subhead">К повторению</h2><div class="grid">' +
-      ((state.education?.exercises || [])
-        .filter((ex) => state.progressMap[ex.id]?.due <= Date.now())
-        .map((ex) => exerciseCard(ex))
-        .join("") ||
-        '<div class="card muted">Назначенных повторений пока нет.</div>') +
-      "</div>"
-    );
   const phase = {};
   for (const m of moves) {
     if (m.comparable !== false && m.phase && typeof m.accuracy === "number") {
@@ -1107,10 +1070,9 @@ function statsPage() {
   return (
     heading(
       names.stats,
-      "Сводка по обоим цветам в сохранённых разборах.",
-      personalLink,
+      "Показатели по выбранным партиям и стороне игрока.",
     ) +
-    '<div class="grid">' +
+    '<div id="player-stats"></div><h2>Все сохранённые разборы</h2><div class="grid">' +
     [
       [games.length, "Разобрано партий"],
       [moves.filter(critical).length, "Критических ходов"],
@@ -1179,7 +1141,7 @@ function learningPage() {
       (state.board?.fen ? "?fen=" + encodeURIComponent(state.board.fen) : "") +
       '">Открыть дерево позиций</a></div><label class="field">Найти дебют<input id="eco-query" placeholder="Например, B01 или Скандинавская"></label><div id="eco-results" class="scroll-list"></div></section>'
     );
-  return studyCatalog(e.studies || []);
+  return studyCatalog(e.studies || []) + '<p><a href="/explorer.html">Дерево дебютных позиций</a></p><details><summary>Учебные упражнения</summary><div class="grid">' + (e.exercises || []).map(exerciseCard).join("") + '</div></details>';
 }
 
 let studyGroup = "Все", selectedStudy = "", studyQuery = "";
@@ -1265,6 +1227,9 @@ function lessonPanel() {
   const start = Array(split).fill(0).join(",");
   return `<section class="study-line">
     <p>${esc(lesson.plan)}</p>
+    <p>${board.comment?.includes("Теория") || board.path.length <= split || board.path.some(Boolean) ? "Теория и учебные варианты" : "Рекомендуемое продолжение урока"}</p>
+    ${(board.variations || []).map(m => `<button class="choice" data-path="${m.path.join(",")}">${esc(m.san)}</button>`).join("")}
+    <p>Тактический риск · ${board.ended ? esc(board.status) : board.checkSquare ? "королю объявлен шах" : board.legal.length === 1 ? "единственный легальный ответ" : board.legal.some(m => board.squares[m.slice(2,4)]) ? "у стороны хода есть взятие" : "оценка требует разбора позиции"}</p>
     <h2>${gambit ? "Продолжение гамбита" : "Продолжение партии"}</h2>
     <div class="chips"><button class="choice" data-path="${start}">Исходная позиция</button>${steps}</div>
     ${board?.lastMove ? '<p><b>' + esc(board.history.at(-1).san) + '</b> · ' + esc(board.comment || board.purpose) + '</p>' : ""}
@@ -1292,24 +1257,9 @@ function exercisePanel() {
     "</div></div></div>"
   );
 }
-let personal = null;
-async function loadPersonal() {
-  try {
-    personal = await import("./personal.js");
-  } catch {}
-}
-function getDrills() {
-  return personal?.deriveDrills?.(state.games) || [];
-}
 function recordAnswer(id, correct) {
   const old = state.progressMap[id];
-  state.progressMap[id] = personal?.trainingRecord
-    ? personal.trainingRecord(old, correct)
-    : {
-        attempts: (old?.attempts || 0) + 1,
-        correct: (old?.correct || 0) + Number(correct),
-        due: Date.now() + (correct ? 3 : 1) * 86400000,
-      };
+  state.progressMap[id] = {attempts:(old?.attempts || 0)+1, correct:(old?.correct || 0)+Number(correct)};
   persist();
 }
 function resetTools() {
@@ -1403,6 +1353,7 @@ async function navigate(page, updateAddress = true) {
   if (page === "review") {
     if (sessions.has(page)) {
       Object.assign(state, sessions.get(page));
+      state.review = projectReview(state.review);
       refreshPosition();
       state.selected = null;
       state.annotations = false;
@@ -1437,11 +1388,9 @@ async function openLesson(id, updateAddress = true) {
   paintEvaluation(liveValue,state.flipped);
   render();
 }
-async function openExercise(id, custom = false) {
+async function openExercise(id) {
   await stopJob(false);
-  const e = custom
-    ? getDrills().find((z) => String(z.id) === String(id))
-    : await api("exercise?id=" + encodeURIComponent(id));
+  const e = await api("exercise?id=" + encodeURIComponent(id));
   if (!e) throw Error("Позиция недоступна.");
   state.lesson = null;
   state.exercise = e;
@@ -1460,9 +1409,7 @@ async function playMove(uci) {
       const attemptedBoard=state.board;
       const e = state.exercise,
         result =
-          e.kind === "repair"
-            ? { correct: e.accepted?.includes(uci), explanation: e.accepted?.includes(uci) ? e.explanation : "Сыгранный ход отличается от устойчивого лучшего продолжения в этом разборе." }
-            : await api("check", { id: e.id, uci });
+          await api("check", { id: e.id, uci });
       if(state.board!==attemptedBoard || state.exercise!==e)return;
       recordAnswer(e.id, result.correct);
       state.feedback =
@@ -2046,7 +1993,7 @@ async function doAction(k) {
       toast("Комментарий добавлен в PGN");
       break;
     case "retry":
-      return openExercise(state.exercise.id, state.exercise.kind === "repair");
+      return openExercise(state.exercise.id);
     case "back-learning":
       return navigate(state.page);
   }
@@ -2138,7 +2085,6 @@ async function clicks(event) {
   if (d.studyGroup) { studyGroup=d.studyGroup; selectedStudy=""; return render(); }
   if (d.lesson) return openLesson(d.lesson);
   if (d.exercise) return openExercise(d.exercise);
-  if (d.drill) return openExercise(d.drill, true);
   if (d.eco !== undefined) {
     const o = document.querySelector("#eco-results")._items[Number(d.eco)];
     if (o) {
@@ -2259,7 +2205,6 @@ async function boot() {
   const tasks = [
     boardLoad({}, { reset: true }),
     getEducation(),
-    loadPersonal(),
     api("engine").then((x) => {
       state.engine = x;
       render();

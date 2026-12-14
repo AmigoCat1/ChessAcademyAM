@@ -45,7 +45,10 @@ with sync_playwright() as tool:
     page.locator('[data-action=mate-back]').click()
     page.wait_for_selector('[data-square=d8] .piece')
     for model in ['lichess','academy','chesscom']:
+        page.locator('nav [data-page=settings]').click()
+        page.get_by_text('Расширенные настройки анализа', exact=True).click()
         page.select_option('#review-model',model)
+        page.locator('nav [data-page=review]').click()
         assert page.locator('[data-square=g4] .piece').count()==1
     page.get_by_text('Сравнить модели',exact=True).click()
     assert page.locator('details[open] table').count()>=1

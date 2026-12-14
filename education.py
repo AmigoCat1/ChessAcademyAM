@@ -26,12 +26,38 @@ def _item(name: str, item_id: str) -> dict[str, Any]:
     raise ValueError("Такой материал не найден.")
 
 
+def extend_theory(game, split):
+    """Append one indexed side line near the chapter position, preserving stored paths."""
+    nodes = [game, *game.mainline()][:split + 1]
+    for node in reversed(nodes[2:]):
+        board = node.board()
+        entry = opening(board) or {}
+        known = {child.move for child in node.variations}
+        for item in entry.get("continuations", []):
+            move = chess.Move.from_uci(item["uci"])
+            if move in known or move not in board.legal_moves:
+                continue
+            board.push(move)
+            replies = (opening(board) or {}).get("continuations", [])
+            reply = next((m for m in board.legal_moves if any(r["uci"] == m.uci() for r in replies)), None)
+            if reply is None:
+                board.pop()
+                continue
+            child = node.add_variation(move)
+            child.comment = "Теория · ветка из дебютной базы."
+            child.add_variation(reply)
+            return
+
+
 def lesson(item_id: str) -> dict[str, Any]:
     if item_id.startswith("study-"):
         chapter = _item("study-chapters.json", item_id)
         game = chess.pgn.read_game(io.StringIO(chapter["pgn"]))
         split = len(list(game.mainline_moves()))
         pgn = chapter["pgn"].removesuffix("*").rstrip() + " " + chapter.get("continuation", "") + " *"
+        tree = chess.pgn.read_game(io.StringIO(pgn))
+        extend_theory(tree, split)
+        pgn = tree.accept(chess.pgn.StringExporter(headers=False, variations=True, comments=True))
         return {**chapter, "summary": chapter["plan"], "questions": [], "goals": [],
                 "pgn": pgn, "continuationStart": split}
     info = _item("lessons.json", item_id)
@@ -110,7 +136,7 @@ def opening(board: chess.Board) -> dict | None:
     record_id, moves = match
     record = index["records"][record_id] if record_id is not None else {}
     return {"exact": record_id is not None, "name": record.get("name", "Позиция дебютного дерева"), "eco": record.get("eco", ""),
-            "exact": record_id is not None, "continuations": [{"uci": uci, "san": san} for uci, san in moves.items()]}
+            "continuations": [{"uci": uci, "san": san} for uci, san in moves.items()]}
 
 
 _ALIASES = {
