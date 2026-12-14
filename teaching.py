@@ -20,11 +20,15 @@ def purpose(board, move):
     friendly = [s for s in sorted(new_targets) if after.color_at(s)==board.turn and after.piece_type_at(s)!=chess.KING]
     subject = describe_piece(after,dest).capitalize()
     parts=[]
-    if enemy: parts.append(subject+" нападает на "+", ".join(describe_piece(after,s) for s in enemy)+".")
-    if friendly: parts.append(subject+" теперь защищает "+", ".join(describe_piece(after,s) for s in friendly)+".")
+    def target_name(square):
+        name = {chess.PAWN: "пешку", chess.ROOK: "ладью"}.get(after.piece_type_at(square))
+        return name + " " + chess.square_name(square) if name else describe_piece(after, square)
+
+    if enemy: parts.append(subject+" нападает на "+", ".join(target_name(s) for s in enemy)+".")
+    if friendly: parts.append(subject+" теперь защищает "+", ".join(target_name(s) for s in friendly)+".")
     if new_targets & CENTER: parts.append("С этого поля фигура усиливает контроль центра: "+squares_text(new_targets & CENTER)+".")
     if board.attackers(not board.turn,move.from_square) and not after.attackers(not board.turn,dest):
-        parts.append("Фигура уходит с атакованного поля "+chess.square_name(move.from_square)+" на поле вне прямой атаки.")
+        parts.append("Фигура уходит из-под удара.")
     if not parts and after.piece_type_at(dest) == chess.PAWN:
         controlled = targets(after, dest, board.turn)
         if controlled:
