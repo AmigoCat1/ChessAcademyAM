@@ -1197,11 +1197,13 @@ function studyStatus(id) {
 
 function statusControl(chapter) {
   const status = studyStatus(chapter.id);
-  return `<select class="chapter-status" data-status="${esc(chapter.id)}" aria-label="Прогресс — ${esc(chapter.title)}">
-    <option value="">Отметить</option>
-    <option value="read" ${status === "read" ? "selected" : ""}>✓ Прочитал</option>
-    <option value="learned" ${status === "learned" ? "selected" : ""}>✓ Выучил</option>
-  </select>`;
+  const id = esc(chapter.id);
+  const note = localStorage.getItem(progressKey + chapter.id + ":note");
+  const actions = [["read","academy","Прочитал"], ["learned","star","Выучил"], ["note","note","Заметка"]];
+  return '<span class="chapter-tools" data-chapter="'+id+'">'+actions.map(([action,symbol,label]) => {
+    const active = action === "note" ? !!note : status === action;
+    return `<button class="chapter-tool" data-mark="${action}" aria-label="${label}" title="${label}" aria-pressed="${active}">${icon(symbol)}${active ? '<b>✓</b>' : ''}</button>`;
+  }).join("")+'</span>';
 }
 
 function normalizeSearch(text) {
@@ -1230,7 +1232,7 @@ function studyResults(chapters) {
     return `<details ${expand ? "open" : ""}><summary>${esc(name)} <small>${items.length}</small></summary>
       <ol>${items.map(c => `<li>
         <button data-lesson="${esc(c.id)}">${esc(c.title)} <span>(${esc(c.english)})</span>
-        <small>${esc(c.eco)} · ${esc(c.moves)}</small></button>
+        </button>
         ${statusControl(c)}</li>`).join("")}</ol></details>`;
   }).join("");
 }
@@ -1378,8 +1380,14 @@ function saveWorkspace() {
       Object.fromEntries(boardFields.map((k) => [k, state[k]])),
     );
 }
-async function navigate(page) {
+function setAddress(page, chapter) {
+  const params = new URLSearchParams({page});
+  if (chapter) params.set("study",chapter);
+  if (location.search !== "?"+params) history.pushState(null,"","?"+params);
+}
+async function navigate(page, updateAddress = true) {
   if (!names[page]) return;
+  if (updateAddress) setAddress(page);
   stopReplay();resetReviewView();automatic.stop();moveTutor.stop();
   saveWorkspace();
   ++boardRequest;
@@ -1416,11 +1424,12 @@ async function getEducation() {
     render();
   }
 }
-async function openLesson(id) {
+async function openLesson(id, updateAddress = true) {
   await stopJob(false);
   const l = await api("lesson?id=" + encodeURIComponent(id));
   state.exercise = null;
   const chapter = state.education.studies.find(c => c.id === id);
+  if (updateAddress) setAddress("academy", id);
   state.lesson = chapter?.english ? {...l, title:l.title + " (" + chapter.english + ")"} : l;
   if (l.group) selectedStudy = l.study;
   await boardLoad({ pgn: l.pgn, path: Array(l.continuationStart ?? l.startPly ?? 0).fill(0) }, { reset: true });
@@ -2062,6 +2071,25 @@ async function clicks(event) {
   const d = el.dataset;
   if(d.action!=="replay")stopReplay();
   if(d.mateStep)return inspectMate(Number(d.mateStep));
+  if (d.mark || d.saveNote) {
+    const id = d.saveNote || el.closest("[data-chapter]").dataset.chapter;
+    const chapter = state.education.studies.find(c => c.id === id);
+    const key = progressKey + id;
+    if (d.mark === "note") {
+      dialog("Заметка · " + chapter.title, '<textarea id="chapter-note" aria-label="Текст заметки">'+esc(localStorage.getItem(key+":note") || "")+'</textarea><button class="primary" data-save-note="'+esc(id)+'">Сохранить</button>');
+      document.querySelector("#chapter-note").focus();
+      return;
+    }
+    if (d.saveNote) {
+      const value = document.querySelector("#chapter-note").value.trim();
+      if (value) localStorage.setItem(key+":note",value);
+      else localStorage.removeItem(key+":note");
+      closeDialog();
+    } else localStorage.setItem(key, studyStatus(id) === d.mark ? "" : d.mark);
+    for (const tools of document.querySelectorAll("[data-chapter]"))
+      if (tools.dataset.chapter === id) tools.outerHTML = statusControl(chapter);
+    return;
+  }
   if (d.page) return navigate(d.page);
   if (d.action) return doAction(d.action);
   if (d.tab) {
@@ -2191,15 +2219,6 @@ document.addEventListener("input", (e) => {
 document.addEventListener("change", async (e) => {
   const a = e.target;
   try {
-    if (a.dataset.status) {
-      try {
-        localStorage.setItem(progressKey + a.dataset.status, a.value);
-      } catch {
-        a.value = studyStatus(a.dataset.status);
-        toast("Браузер не разрешил сохранить отметку");
-      }
-      return;
-    }
     if(a.id==="review-model"){
       resetReviewView();automatic.set(state.board,state.settings);
       state.settings.model=a.value;
@@ -2248,14 +2267,17 @@ async function boot() {
   ];
   const results = await Promise.allSettled(tasks);
   for (const x of results) if (x.status === "rejected") showError(x.reason);
+  await restoreAddress();
+  window.addEventListener("popstate", () => restoreAddress().catch(showError));
+}
+async function restoreAddress() {
   const qp = new URLSearchParams(location.search);
-  if (qp.has("study")) {
-    const chapter=state.education?.studies?.find(c=>c.id===qp.get("study"));
-    if(chapter){studyGroup=chapter.group;selectedStudy=chapter.study;}
-    await navigate("academy");
-  } else if (qp.has("fen")) {
-    await openInitialFen(qp.get("fen"));
-  }
+  const chapter = state.education?.studies?.find(c => c.id === qp.get("study"));
+  if (chapter) {
+    await navigate("academy", false);
+    await openLesson(chapter.id, false);
+  } else if (qp.has("fen")) await openInitialFen(qp.get("fen"));
+  else await navigate(Object.hasOwn(names,qp.get("page")) ? qp.get("page") : "review", false);
 }
 async function openInitialFen(fen) {
   state.page = "review";

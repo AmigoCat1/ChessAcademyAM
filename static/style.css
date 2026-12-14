@@ -1162,3 +1162,8 @@ a.choice {
   .study-catalog h1 { font-size:clamp(1.8rem,4vh,3rem); margin:8px 0 16px }
   .study-catalog .study-list { overflow:auto; scrollbar-width:thin; min-height:0 }
 }
+.chapter-tools { display:inline-flex; gap:4px; flex:none }
+.chapter-tools .chapter-tool { position:relative; flex:none; width:36px; height:36px; padding:7px; border:1px solid var(--line); border-radius:7px; text-align:center }
+.chapter-tool[aria-pressed=true] { color:var(--mint); background:var(--panel2) }
+.chapter-tool b { position:absolute; right:1px; bottom:-1px; font-size:12px; background:var(--panel); border-radius:100% }
+#chapter-note { display:block; width:100%; margin-bottom:12px }
