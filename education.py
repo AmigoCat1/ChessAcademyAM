@@ -141,7 +141,7 @@ def opening(board: chess.Board) -> dict | None:
 
 _ALIASES = {
     "итальян": "Italian Game", "скандинав": "Scandinavian Defense", "сицилиан": "Sicilian Defense",
-    "француз": "French Defense", "филидор": "Philidor Defense", "испан": "Ruy Lopez",
+    "француз": "French Defense", "нимцович": "Nimzowitsch Defense", "филидор": "Philidor Defense", "испан": "Ruy Lopez",
     "двух коней": "Two Knights Defense", "четырёх коней": "Four Knights Game", "шотланд": "Scotch Game",
     "каро": "Caro-Kann", "ферзев": "Queen's Gambit", "королевский гамбит": "King's Gambit",
     "славян": "Slav Defense", "лондон": "London System", "староинд": "King's Indian Defense",
