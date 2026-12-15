@@ -1144,6 +1144,7 @@ function learningPage() {
   return studyCatalog(e.studies || []) + '<p><a href="/explorer.html">Дерево дебютных позиций</a></p><details><summary>Учебные упражнения</summary><div class="grid">' + (e.exercises || []).map(exerciseCard).join("") + '</div></details>';
 }
 
+let studySort = "title";
 let studyGroup = "Все", selectedStudy = "", studyQuery = "";
 const progressKey = "chess-academy:chapter:";
 function studyStatus(id) {
@@ -1175,8 +1176,10 @@ function normalizeSearch(text) {
 
 function studyResults(chapters) {
   const query = normalizeSearch(studyQuery).replaceAll(" ", "");
+  const collator = new Intl.Collator("ru", {numeric:true, sensitivity:"base"});
+  const sorted = [...chapters].sort((a,b) => collator.compare(a[studySort],b[studySort]) || collator.compare(a.title,b.title));
   const sections = new Map();
-  for (const c of chapters) {
+  for (const c of sorted) {
     if (studyGroup !== "Все" && studyGroup !== c.group) continue;
     const index = normalizeSearch([c.title, c.english, c.eco, c.group, c.study, c.moves].join(" "));
     const matches = /^[a-e][0-9]{2}$/.test(query)
@@ -1184,15 +1187,16 @@ function studyResults(chapters) {
       : index.replaceAll(" ", "").includes(query) ||
         normalizeSearch(c.moves.replace(/\d+\./g, "")).replaceAll(" ", "").includes(query);
     if (!matches) continue;
-    const key = [c.group, c.side === "black" ? "За чёрных" : "За белых", c.study].join(" · ");
+    const key = studySort === "group" ? c.group : "Дебюты";
     if (!sections.has(key)) sections.set(key, []);
     sections.get(key).push(c);
   }
   if (!sections.size) return '<p class="muted">Ничего не найдено. Попробуйте другое название или выберите «Все».</p>';
   return [...sections].map(([name, items], i) => {
-    const expand = studyQuery.trim() || (selectedStudy ? items[0].study === selectedStudy : i === 0);
+    const expand = sections.size === 1 || studyQuery.trim() || (selectedStudy ? items[0].study === selectedStudy : i === 0);
     return `<details ${expand ? "open" : ""}><summary>${esc(name)} <small>${items.length}</small></summary>
       <ol>${items.map(c => `<li>
+        <span class="study-sides">${[["b","чёрных","p"],["w","белых","P"]].map(([side,color,symbol]) => `<a href="/repertoire.html?chapter=${encodeURIComponent(c.id)}&amp;side=${side}" aria-label="Тренировать за ${color} · ${esc(c.title)}" title="Играть за ${color}">${piece(symbol)}</a>`).join("")}</span>
         <button data-lesson="${esc(c.id)}">${esc(c.title)} <span>(${esc(c.english)})</span>
         </button>
         ${statusControl(c)}</li>`).join("")}</ol></details>`;
@@ -1206,6 +1210,7 @@ function studyCatalog(chapters) {
     <div class="study-tools">
       <div class="study-tabs">${groups.map(group => `<button data-study-group="${esc(group)}"
         aria-pressed="${group === studyGroup}">${esc(group)}</button>`).join("")}</div>
+      <label>Сортировка <select id="study-sort">${[["title","Название · А–Я"],["english","Название · A–Z"],["eco","Код ECO"],["group","Семейство дебюта"]].map(([v,t])=>`<option value="${v}" ${v===studySort?"selected":""}>${t}</option>`).join("")}</select></label>
       <input type="search" id="study-search" value="${esc(studyQuery)}" aria-label="Поиск дебюта"
         placeholder="Название, код ECO или ходы">
     </div>
@@ -2018,23 +2023,35 @@ async function clicks(event) {
   const d = el.dataset;
   if(d.action!=="replay")stopReplay();
   if(d.mateStep)return inspectMate(Number(d.mateStep));
-  if (d.mark || d.saveNote) {
-    const id = d.saveNote || el.closest("[data-chapter]").dataset.chapter;
+  if (d.mark) {
+    const control = el.closest(".chapter-tools");
+    const id = control.dataset.chapter;
     const chapter = state.education.studies.find(c => c.id === id);
     const key = progressKey + id;
     if (d.mark === "note") {
-      dialog("Заметка · " + chapter.title, '<textarea id="chapter-note" aria-label="Текст заметки">'+esc(localStorage.getItem(key+":note") || "")+'</textarea><button class="primary" data-save-note="'+esc(id)+'">Сохранить</button>');
-      document.querySelector("#chapter-note").focus();
-      return;
+      dialog("Заметка · " + chapter.title, '<form id="chapter-note-form"><label>Моя заметка<textarea name="note" rows="6"></textarea></label><p role="status"></p><button type="submit" class="primary">Сохранить заметку</button></form>');
+      const form = document.querySelector("#chapter-note-form");
+      const field = form.elements.namedItem("note");
+      field.value = localStorage.getItem(key + ":note") || "";
+      field.focus();
+      form.onsubmit = event => {
+        event.preventDefault();
+        const value = field.value.trim();
+        try {
+          if (value) localStorage.setItem(key + ":note", value);
+          else localStorage.removeItem(key + ":note");
+        } catch {
+          form.querySelector('[role="status"]').textContent = "Браузер не сохранил заметку. Скопируйте текст перед закрытием.";
+          return;
+        }
+        closeDialog();
+        control.outerHTML = statusControl(chapter);
+        toast(value ? "Заметка сохранена" : "Заметка удалена");
+      };
+    } else {
+      localStorage.setItem(key, studyStatus(id) === d.mark ? "" : d.mark);
+      control.outerHTML = statusControl(chapter);
     }
-    if (d.saveNote) {
-      const value = document.querySelector("#chapter-note").value.trim();
-      if (value) localStorage.setItem(key+":note",value);
-      else localStorage.removeItem(key+":note");
-      closeDialog();
-    } else localStorage.setItem(key, studyStatus(id) === d.mark ? "" : d.mark);
-    for (const tools of document.querySelectorAll("[data-chapter]"))
-      if (tools.dataset.chapter === id) tools.outerHTML = statusControl(chapter);
     return;
   }
   if (d.page) return navigate(d.page);
@@ -2145,6 +2162,10 @@ document.addEventListener("keydown", (e) => {
 let searchTimer;
 document.addEventListener("input", (e) => {
   const a = e.target;
+  if (a.id === "study-sort") {
+    studySort = a.value;
+    document.querySelector(".study-list").innerHTML = studyResults(state.education.studies);
+  }
   if (a.id === "study-search") {
     studyQuery = a.value;
     document.querySelector(".study-list").innerHTML = studyResults(state.education.studies);
