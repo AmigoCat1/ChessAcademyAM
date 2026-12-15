@@ -1196,7 +1196,7 @@ function studyResults(chapters) {
     const expand = sections.size === 1 || studyQuery.trim() || (selectedStudy ? items[0].study === selectedStudy : i === 0);
     return `<details ${expand ? "open" : ""}><summary>${esc(name)} <small>${items.length}</small></summary>
       <ol>${items.map(c => `<li>
-        <span class="study-sides">${[["b","чёрных","p"],["w","белых","P"]].map(([side,color,symbol]) => `<a href="/repertoire.html?chapter=${encodeURIComponent(c.id)}&amp;side=${side}" aria-label="Тренировать за ${color} · ${esc(c.title)}" title="Играть за ${color}">${piece(symbol)}</a>`).join("")}</span>
+        <span class="study-sides">${[["b","чёрных","p"],["w","белых","P"]].map(([side,color,symbol]) => `<a href="/?page=academy&amp;study=${encodeURIComponent(c.id)}&amp;side=${side}" aria-label="Тренировать за ${color} · ${esc(c.title)}" title="Играть за ${color}">${piece(symbol)}</a>`).join("")}</span>
         <button data-lesson="${esc(c.id)}">${esc(c.title)} <span>(${esc(c.english)})</span>
         </button>
         ${statusControl(c)}</li>`).join("")}</ol></details>`;
@@ -1380,7 +1380,7 @@ async function getEducation() {
     render();
   }
 }
-async function openLesson(id, updateAddress = true) {
+async function openLesson(id, updateAddress = true, side = null) {
   await stopJob(false);
   const l = await api("lesson?id=" + encodeURIComponent(id));
   state.exercise = null;
@@ -1388,8 +1388,11 @@ async function openLesson(id, updateAddress = true) {
   if (updateAddress) setAddress("academy", id);
   state.lesson = chapter?.english ? {...l, title:l.title + " (" + chapter.english + ")"} : l;
   if (l.group) selectedStudy = l.study;
-  await boardLoad({ pgn: l.pgn, path: Array(l.continuationStart ?? l.startPly ?? 0).fill(0) }, { reset: true });
-  state.flipped=l.side==="black";
+  let ply = l.continuationStart ?? l.startPly ?? 0;
+  const chosen = side === "w" || side === "b";
+  if (chosen && l.continuation && (ply % 2 === 0 ? "w" : "b") !== side) ply++;
+  await boardLoad({ pgn: l.pgn, path: Array(ply).fill(0) }, { reset: true });
+  state.flipped = chosen ? side === "b" : l.side === "black";
   paintEvaluation(liveValue,state.flipped);
   render();
 }
@@ -2241,7 +2244,7 @@ async function restoreAddress() {
   const chapter = state.education?.studies?.find(c => c.id === qp.get("study"));
   if (chapter) {
     await navigate("academy", false);
-    await openLesson(chapter.id, false);
+    await openLesson(chapter.id, false, qp.get("side"));
   } else if (qp.has("fen")) await openInitialFen(qp.get("fen"));
   else await navigate(Object.hasOwn(names,qp.get("page")) ? qp.get("page") : "review", false);
 }

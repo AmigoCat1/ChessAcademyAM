@@ -28,12 +28,13 @@ with sync_playwright() as playwright:
         return names.every((name,i)=>!i||cmp.compare(names[i-1],name)<=0)}"""
     )
     search.fill("Schippler")
-    for side, label, turn, san in [("b","чёрными","b","d5"),("w","белыми","w","Bxd5")]:
+    for side, san in [("b","d5"),("w","Bxd5")]:
         row.locator(f'.study-sides a[href$="side={side}"]').click()
-        expect(page.locator("#turn")).to_contain_text(label)
-        expect(page.locator("#hint")).to_be_enabled()
-        page.locator("#hint").click()
-        expect(page.locator("#feedback")).to_contain_text(san)
+        expect(page.locator(".rail")).to_be_visible()
+        expect(page.locator(".study-line")).to_be_visible()
+        expect(page.locator(".study-line button.choice").first).to_have_text(san)
         page.go_back()
         search.fill("Schippler")
+    page.goto(sys.argv[1] + "/repertoire.html?chapter=study-7fa052ec2cb5&side=w")
+    expect(page.locator(".study-line button.choice").first).to_have_text("Bxd5")
     browser.close()
