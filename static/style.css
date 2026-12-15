@@ -1169,3 +1169,9 @@ a.choice {
 #chapter-note { display:block; width:100%; margin-bottom:12px }
 
 .report-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:1rem}.report-grid h2{font-size:1.4rem}#player-stats section{margin:1.3rem 0}.report-grid>article{border:1px solid var(--line);background:var(--panel);padding:1.1rem;border-radius:.8rem}.report-grid li{margin:.45rem 0}.report-game{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.5rem;padding:.6rem 0;border-top:1px solid var(--line)}#player-stats table{font-size:.92rem}#player-stats .history{overflow-x:auto}
+
+.study-sides { display:inline-flex; gap:4px; flex:none }
+.study-sides a { display:grid; place-items:center; width:36px; height:36px; background:#849278; border-radius:6px }
+.study-sides a:hover, .study-sides a:focus-visible { outline:2px solid var(--mint) }
+.study-sides svg.piece { position:static; width:30px; height:30px; transform:none }
+#chapter-note-form textarea { display:block; width:100%; margin:.5rem 0 }

@@ -169,17 +169,23 @@ installBoardDrag(square=>{
   if(busy || !board || run.done || run.side!==board.turn)return;
   return new Set(board.legal.filter(m=>m.startsWith(square)).map(m=>m.slice(2,4)));
 },chooseSquare);
+const sideParam = new URLSearchParams(location.search).get("side");
+const requestedSide = ["w","b"].includes(sideParam) ? sideParam : null;
 async function start(forkIndex=null) {
   grader.stop();el("move-grade").textContent="";
   const lesson=await api("/api/lesson?id="+encodeURIComponent(el("lesson").value));
   const fork=lesson.forks?.[forkIndex];
+  const side=requestedSide || (lesson.side==="white"?"w":"b");
   const suffix=fork ? "&fork="+forkIndex : "";
-  if(lesson.group)history.replaceState(null,"","?chapter="+encodeURIComponent(lesson.id)+suffix);
+  if(lesson.group)history.replaceState(null,"","?chapter="+encodeURIComponent(lesson.id)+"&side="+side+suffix);
   else history.replaceState(null,"",location.pathname);
-  const path=fork?.path || Array(lesson.startPly ?? startPly[lesson.id] ?? 0).fill(0);
+  const paired = Boolean(requestedSide && lesson.continuation);
+  const startAt = paired ? lesson.continuationStart : lesson.startPly ?? startPly[lesson.id] ?? 0;
+  const path=fork?.path || Array(startAt).fill(0);
   const position=await api("/api/board",{pgn:lesson.pgn,path});
-  run={id:lesson.id,title:lesson.title,plan:lesson.plan,side:lesson.side==="white"?"w":"b",
-    mode:el("mode").value,forkIndex:fork ? forkIndex : null,offbook:false,target:fork ? 1 : lesson.group ? Math.ceil((position.mainline.length-path.length)/2) : 6,steps:0,note:fork ? fork.move+" · "+fork.why : lesson.summary};
+  const guidance = paired ? "Продолжите с позиции главы. Подсказка покажет ход за вашу сторону и его идею." : lesson.summary;
+  run={id:lesson.id,title:lesson.title,plan:paired ? "Продолжение разобрано за выбранную сторону." : lesson.plan,side,paired,
+    mode:el("mode").value,forkIndex:fork ? forkIndex : null,offbook:false,target:fork ? 1 : lesson.group ? position.mainline.slice(path.length).filter(m=>m.color===side).length : 6,steps:0,note:fork ? fork.move+" · "+fork.why : guidance};
   update(position);await opponent();
 }
 el("new").onclick=()=>lock(()=>start(run?.forkIndex));
@@ -202,7 +208,7 @@ lock(async()=>{
   const chapter=new URLSearchParams(location.search).get("chapter");
   const forkText=new URLSearchParams(location.search).get("fork");
   const requestedFork=/^\d+$/.test(forkText || "") ? Number(forkText) : null;
-  if(chapter && lessons.some(l=>l.id===chapter) && (store.session?.id!==chapter || store.session.done || (store.session.forkIndex ?? null)!==requestedFork)) {
+  if(chapter && lessons.some(l=>l.id===chapter) && (store.session?.id!==chapter || store.session.done || (requestedSide && (store.session.side!==requestedSide || !store.session.paired)) || (store.session.forkIndex ?? null)!==requestedFork)) {
     el("lesson").value=chapter;
     return start(requestedFork);
   }
