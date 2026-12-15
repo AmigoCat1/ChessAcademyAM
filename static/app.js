@@ -1227,7 +1227,7 @@ function lessonPanel() {
   const start = Array(split).fill(0).join(",");
   return `<section class="study-line">
     <p>${esc(lesson.plan)}</p>
-    <p>${board.comment?.includes("Теория") || board.path.length <= split || board.path.some(Boolean) ? "Теория и учебные варианты" : "Рекомендуемое продолжение урока"}</p>
+    <p>${board.comment?.includes("Теория") || board.path.length <= split || board.path.some(Boolean) ? "Теория и учебные варианты" : esc(lesson.continuationLabel || "Рекомендуемое продолжение урока")}</p>
     ${(board.variations || []).map(m => `<button class="choice" data-path="${m.path.join(",")}">${esc(m.san)}</button>`).join("")}
     <p>Тактический риск · ${board.ended ? esc(board.status) : board.checkSquare ? "королю объявлен шах" : board.legal.length === 1 ? "единственный легальный ответ" : board.legal.some(m => board.squares[m.slice(2,4)]) ? "у стороны хода есть взятие" : "оценка требует разбора позиции"}</p>
     <h2>${gambit ? "Продолжение гамбита" : "Продолжение партии"}</h2>
