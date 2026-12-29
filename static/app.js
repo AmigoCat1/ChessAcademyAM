@@ -1224,6 +1224,23 @@ function studyCatalog(chapters) {
   </section>`;
 }
 
+function chapterScore(board) {
+  const rows = new Map();
+  for (const move of board.mainline) {
+    const pair = rows.get(move.number) || {};
+    pair[move.color] = move;
+    rows.set(move.number, pair);
+  }
+  function cell(move) {
+    if (!move) return "";
+    const current = eqPath(board.path, move.path);
+    return `<button class="choice" data-path="${move.path.join(",")}" aria-current="${current ? "step" : "false"}">${esc(move.san)}</button>`;
+  }
+  return `<table class="chapter-score"><caption>Ходы дебюта и продолжение</caption>
+    <thead><tr><th>№</th><th>Белые</th><th>Чёрные</th></tr></thead>
+    <tbody>${Array.from(rows, ([n,pair]) => `<tr><th scope="row">${n}</th><td>${cell(pair.w)}</td><td>${cell(pair.b)}</td></tr>`).join("")}</tbody></table>`;
+}
+
 function lessonPanel() {
   const board = state.board;
   const lesson = state.lesson;
@@ -1241,8 +1258,8 @@ function lessonPanel() {
     <p>${board.comment?.includes("Теория") || board.path.length <= split || board.path.some(Boolean) ? "Теория и учебные варианты" : esc(lesson.continuationLabel || "Рекомендуемое продолжение урока")}</p>
     ${(board.variations || []).map(m => `<button class="choice" data-path="${m.path.join(",")}">${esc(m.san)}</button>`).join("")}
     <p>Тактический риск · ${board.ended ? esc(board.status) : board.checkSquare ? "королю объявлен шах" : board.legal.length === 1 ? "единственный легальный ответ" : board.legal.some(m => board.squares[m.slice(2,4)]) ? "у стороны хода есть взятие" : "оценка требует разбора позиции"}</p>
-    <h2>${gambit ? "Продолжение гамбита" : "Продолжение партии"}</h2>
-    <div class="chips"><button class="choice" data-path="${start}">Исходная позиция</button>${steps}</div>
+    ${lesson.showFullScore ? chapterScore(board) : `<h2>${gambit ? "Продолжение гамбита" : "Продолжение партии"}</h2>
+    <div class="chips"><button class="choice" data-path="${start}">Исходная позиция</button>${steps}</div>`}
     ${board?.lastMove ? '<p><b>' + esc(board.history.at(-1).san) + '</b> · ' + esc(board.comment || board.purpose) + '</p>' : ""}
     ${gradeBox()}${statusControl(lesson)}
   </section>`;

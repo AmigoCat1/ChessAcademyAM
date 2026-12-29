@@ -1185,3 +1185,9 @@ a.choice {
   background:color-mix(in srgb,var(--mark-color) 18%,var(--panel));
 }
 .chapter-tool b { color:var(--mark-color) }
+
+.chapter-score { width:100%; margin:.7rem 0; border-collapse:collapse; text-align:left }
+.chapter-score caption { text-align:left; font-weight:650; margin-bottom:.5rem }
+.chapter-score th,.chapter-score td { padding:.15rem .35rem }
+.chapter-score tbody th { color:var(--dim) }
+.chapter-score .choice { width:100%; text-align:left; min-height:36px }
