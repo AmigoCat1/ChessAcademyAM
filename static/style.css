@@ -1175,3 +1175,13 @@ a.choice {
 .study-sides a:hover, .study-sides a:focus-visible { outline:2px solid var(--mint) }
 .study-sides svg.piece { position:static; width:30px; height:30px; transform:none }
 #chapter-note-form textarea { display:block; width:100%; margin:.5rem 0 }
+
+.chapter-tool[data-mark="read"] { --mark-color:#82dfb0 }
+.chapter-tool[data-mark="learned"] { --mark-color:#ffd260 }
+.chapter-tool[data-mark="note"] { --mark-color:#8ec9ff }
+.chapter-tools .chapter-tool { color:var(--mark-color) }
+.chapter-tools .chapter-tool[aria-pressed="true"] {
+  border-color:var(--mark-color);
+  background:color-mix(in srgb,var(--mark-color) 18%,var(--panel));
+}
+.chapter-tool b { color:var(--mark-color) }

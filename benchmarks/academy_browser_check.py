@@ -7,8 +7,17 @@ with sync_playwright() as playwright:
     page = browser.new_page()
     page.goto(sys.argv[1] + "/?page=academy")
     search = page.locator("#study-search")
+    page.evaluate("""() => {
+        const set = Storage.prototype.setItem;
+        Storage.prototype.setItem = function(key,value) {
+          if (this === localStorage) throw new DOMException('Storage quota exceeded', 'QuotaExceededError');
+          return set.call(this,key,value);
+        }
+    }""")
     search.fill("Schippler")
     row = page.locator(".study-list li").first
+    row.locator('[data-mark=learned]').click()
+    expect(row.locator('[data-mark=learned]')).to_have_attribute("aria-pressed", "true")
     row.locator('[data-mark=note]').click()
     page.get_by_role("textbox", name="Моя заметка").fill("После ...d5 проверить Bxd5")
     page.get_by_role("button", name="Сохранить заметку").click()
@@ -33,8 +42,9 @@ with sync_playwright() as playwright:
         expect(page.locator(".rail")).to_be_visible()
         expect(page.locator(".study-line")).to_be_visible()
         expect(page.locator(".study-line button.choice").first).to_have_text(san)
-        page.go_back()
-        search.fill("Schippler")
+        page.get_by_role("button", name="К разделу").click()
+        expect(search).to_have_value("Schippler")
+        expect(page.locator("#study-sort")).to_have_value("english")
     page.goto(sys.argv[1] + "/repertoire.html?chapter=study-7fa052ec2cb5&side=w")
     expect(page.locator(".study-line button.choice").first).to_have_text("Bxd5")
     browser.close()

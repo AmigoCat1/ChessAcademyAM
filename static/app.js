@@ -1,3 +1,4 @@
+import {loadChapters, chapterValue, saveChapterValue} from "./chapter-storage.js";
 import {mountStats} from './progress.js';
 import {installBoardDrag} from './board-drag.js';
 import {kind,notation,clockAt,score} from './report-model.js';
@@ -1144,12 +1145,17 @@ function learningPage() {
   return studyCatalog(e.studies || []) + '<p><a href="/explorer.html">Дерево дебютных позиций</a></p><details><summary>Учебные упражнения</summary><div class="grid">' + (e.exercises || []).map(exerciseCard).join("") + '</div></details>';
 }
 
-let studySort = "title";
-let studyGroup = "Все", selectedStudy = "", studyQuery = "";
+let catalogState = {};
+try { catalogState = JSON.parse(sessionStorage.getItem("academy-catalog")) || {}; } catch {}
+let studySort = catalogState.sort || "title";
+let studyGroup = catalogState.group || "Все", selectedStudy = "", studyQuery = catalogState.query || "";
+function rememberCatalog() {
+  try { sessionStorage.setItem("academy-catalog", JSON.stringify({sort:studySort, group:studyGroup, query:studyQuery})); } catch {}
+}
 const progressKey = "chess-academy:chapter:";
 function studyStatus(id) {
   try {
-    const saved = localStorage.getItem(progressKey + id);
+    const saved = chapterValue(progressKey + id);
     if (saved !== null) return saved;
     const old = JSON.parse(localStorage.getItem("chess-academy:repertoire:1"));
     return old?.completed?.[id] ? "learned" : "";
@@ -1161,7 +1167,7 @@ function studyStatus(id) {
 function statusControl(chapter) {
   const status = studyStatus(chapter.id);
   const id = esc(chapter.id);
-  const note = localStorage.getItem(progressKey + chapter.id + ":note");
+  const note = chapterValue(progressKey + chapter.id + ":note");
   const actions = [["read","academy","Прочитал"], ["learned","star","Выучил"], ["note","note","Заметка"]];
   return '<span class="chapter-tools" data-chapter="'+id+'">'+actions.map(([action,symbol,label]) => {
     const active = action === "note" ? !!note : status === action;
@@ -2035,14 +2041,13 @@ async function clicks(event) {
       dialog("Заметка · " + chapter.title, '<form id="chapter-note-form"><label>Моя заметка<textarea name="note" rows="6"></textarea></label><p role="status"></p><button type="submit" class="primary">Сохранить заметку</button></form>');
       const form = document.querySelector("#chapter-note-form");
       const field = form.elements.namedItem("note");
-      field.value = localStorage.getItem(key + ":note") || "";
+      field.value = chapterValue(key + ":note") || "";
       field.focus();
-      form.onsubmit = event => {
+      form.onsubmit = async event => {
         event.preventDefault();
         const value = field.value.trim();
         try {
-          if (value) localStorage.setItem(key + ":note", value);
-          else localStorage.removeItem(key + ":note");
+          await saveChapterValue(key + ":note", value);
         } catch {
           form.querySelector('[role="status"]').textContent = "Браузер не сохранил заметку. Скопируйте текст перед закрытием.";
           return;
@@ -2052,7 +2057,7 @@ async function clicks(event) {
         toast(value ? "Заметка сохранена" : "Заметка удалена");
       };
     } else {
-      localStorage.setItem(key, studyStatus(id) === d.mark ? "" : d.mark);
+      await saveChapterValue(key, studyStatus(id) === d.mark ? "" : d.mark);
       control.outerHTML = statusControl(chapter);
     }
     return;
@@ -2102,7 +2107,7 @@ async function clicks(event) {
     render();
     return;
   }
-  if (d.studyGroup) { studyGroup=d.studyGroup; selectedStudy=""; return render(); }
+  if (d.studyGroup) { studyGroup=d.studyGroup; selectedStudy=""; rememberCatalog(); return render(); }
   if (d.lesson) return openLesson(d.lesson);
   if (d.exercise) return openExercise(d.exercise);
   if (d.eco !== undefined) {
@@ -2167,10 +2172,12 @@ document.addEventListener("input", (e) => {
   const a = e.target;
   if (a.id === "study-sort") {
     studySort = a.value;
+    rememberCatalog();
     document.querySelector(".study-list").innerHTML = studyResults(state.education.studies);
   }
   if (a.id === "study-search") {
     studyQuery = a.value;
+    rememberCatalog();
     document.querySelector(".study-list").innerHTML = studyResults(state.education.studies);
   }
   if (a.id === "games-filter") {
@@ -2228,6 +2235,7 @@ async function boot() {
   render();
   const tasks = [
     boardLoad({}, { reset: true }),
+    loadChapters(),
     getEducation(),
     api("engine").then((x) => {
       state.engine = x;
