@@ -12,6 +12,8 @@ class StudyTree(unittest.TestCase):
             lesson = education.lesson(chapter["id"])
             game = chess.pgn.read_game(io.StringIO(lesson["pgn"]))
             self.assertFalse(game.errors, chapter["id"])
+            continuation = list(game.mainline_moves())[lesson["continuationStart"]:]
+            self.assertGreaterEqual(len(continuation), 2, chapter["id"])
             pending = [game]
             while pending:
                 node = pending.pop()

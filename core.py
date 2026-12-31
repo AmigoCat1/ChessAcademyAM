@@ -164,6 +164,7 @@ def board_view(payload: dict) -> dict:
         "headers": dict(game.headers), "turn": "w" if board.turn else "b",
         "squares": {chess.square_name(sq): pc.symbol() for sq, pc in board.piece_map().items()},
         "legal": [] if ended else [m.uci() for m in board.legal_moves],
+        "legalSan": {} if ended else {m.uci(): board.san(m) for m in board.legal_moves},
         "history": history, "mainline": mainline, "status": status, "ended": ended,
         "variations": [move_info(board, child.move, path + [i]) for i, child in enumerate(node.variations)],
         "checkSquare": chess.square_name(board.king(board.turn)) if board.is_check() else None,

@@ -1241,6 +1241,19 @@ function chapterScore(board) {
     <tbody>${Array.from(rows, ([n,pair]) => `<tr><th scope="row">${n}</th><td>${cell(pair.w)}</td><td>${cell(pair.b)}</td></tr>`).join("")}</tbody></table>`;
 }
 
+function lessonChoices(board) {
+  if (board.ended) return "";
+  const choices = new Map(board.variations.map(move => [move.uci, move.san]));
+  for (const move of board.opening?.continuations || []) {
+    if (board.legal.includes(move.uci)) choices.set(move.uci, move.san);
+  }
+  const buttonFor = ([uci, san]) => `<button class="choice" data-study-move="${esc(uci)}">${esc(san)}</button>`;
+  const theory = choices.size ? `<p>Теория и учебные варианты</p><div class="chips">${Array.from(choices, buttonFor).join("")}</div>` : "";
+  const others = Object.entries(board.legalSan || {}).filter(([uci]) => !choices.has(uci));
+  const side = board.turn === "w" ? "белых" : "чёрных";
+  return theory + (others.length ? `<details><summary>Возможные ходы за ${side} (${others.length})</summary><div class="chips">${others.map(buttonFor).join("")}</div></details>` : "");
+}
+
 function lessonPanel() {
   const board = state.board;
   const lesson = state.lesson;
@@ -1255,8 +1268,7 @@ function lessonPanel() {
   const start = Array(split).fill(0).join(",");
   return `<section class="study-line">
     <p>${esc(lesson.plan)}</p>
-    <p>${board.comment?.includes("Теория") || board.path.length <= split || board.path.some(Boolean) ? "Теория и учебные варианты" : esc(lesson.continuationLabel || "Рекомендуемое продолжение урока")}</p>
-    ${(board.variations || []).map(m => `<button class="choice" data-path="${m.path.join(",")}">${esc(m.san)}</button>`).join("")}
+    ${lessonChoices(board)}
     <p>Тактический риск · ${board.ended ? esc(board.status) : board.checkSquare ? "королю объявлен шах" : board.legal.length === 1 ? "единственный легальный ответ" : board.legal.some(m => board.squares[m.slice(2,4)]) ? "у стороны хода есть взятие" : "оценка требует разбора позиции"}</p>
     ${lesson.showFullScore ? chapterScore(board) : `<h2>${gambit ? "Продолжение гамбита" : "Продолжение партии"}</h2>
     <div class="chips"><button class="choice" data-path="${start}">Исходная позиция</button>${steps}</div>`}
@@ -2085,6 +2097,7 @@ async function clicks(event) {
     state.tab = d.tab;
     return render();
   }
+  if (d.studyMove && state.lesson && state.board.legal.includes(d.studyMove)) return playMove(d.studyMove);
   if (d.square) return clickSquare(d.square);
   if (d.path !== undefined)
     return position(d.path ? d.path.split(",").map(Number) : []);
